@@ -1,0 +1,492 @@
+"""promptographer — a simple, sophisticated prompt-refining chat app.
+
+Entry point: python promptographer.py
+The version lives here and nowhere else (single source of truth).
+
+LLM connections are managed by the plugins/llm-connection-manager-python
+plugin (imported read-only, stdlib only). The browser Settings modal drives
+the same public API the tkinter panel binds to.
+
+Workflow: the user types rough words; after a 5-second pause the AI fleshes
+them into a detailed prompt (user's words highlighted). Versions can be
+stepped with prev/next, and the middle chevron copies the current version
+into the left prompt box.
+"""
+import json
+import os
+import re
+import socket
+import sqlite3
+import sys
+import threading
+import urllib.error
+import urllib.request
+import webbrowser
+from datetime import datetime, timezone
+from pathlib import Path
+
+from flask import Flask, jsonify, render_template, request, send_from_directory
+
+# Import the plugin from plugins/ (read-only — never modify it there).
+PLUGIN_DIR = Path(__file__).resolve().parent / "plugins" / "llm-connection-manager-python"
+sys.path.insert(0, str(PLUGIN_DIR))
+from llm_connection_manager import LlmConnectionManager, chat_url  # noqa: E402
+
+VERSION = "0.2.2.2"
+HOST = "127.0.0.1"
+PORT = 5731
+CONFIG_PATH = Path(__file__).resolve().parent / "config.json"
+DATA_DIR = Path(__file__).resolve().parent / "data"
+DB_PATH = DATA_DIR / "promptographer.db"
+DATA_DIR.mkdir(exist_ok=True)
+
+app = Flask(__name__)
+
+# One shared manager; own prefix isolates our profiles in the shared bucket file.
+mgr = LlmConnectionManager(prefix="promptographer", auto_refresh_threaded=True)
+
+REFINE_SYSTEM = (
+    "You are promptographer's prompt refiner. The user types rough words, "
+    "fragments and ideas. Turn them into ONE detailed, descriptive prompt. "
+    "Use your discretion: rewrite it if unclear, add missing detail, continue "
+    "an unfinished thought, fill in the blanks when the user is only jotting "
+    "words, or combine fragments into something coherent. Keep the user's own "
+    "key words intact wherever natural — they will be highlighted. When asked "
+    "for a fresh take, vary the structure and emphasis. "
+    "Reply with only the prompt text: no preamble, no quotes, no markdown."
+)
+
+EDIT_SYSTEM = (
+    "You are promptographer's prompt editor. Below is the current prompt; the "
+    "user instructs how to change it. Apply their instruction: add, remove, "
+    "reshape or re-tone — only what they ask for. Keep everything else intact "
+    "(subject, facts, style) unless the instruction implies changing it. "
+    "Reply with only the revised prompt text: no preamble, no quotes, no markdown."
+)
+
+
+def _load_types() -> list:
+    """Prompt types from config.json (id + label + guidance); empty on any problem."""
+    try:
+        data = json.loads(CONFIG_PATH.read_text(encoding="utf-8"))
+        return [t for t in data.get("types", []) if t.get("id") and t.get("label")]
+    except Exception:
+        return []
+
+
+def _type_guidance(type_id: str) -> str:
+    for t in _load_types():
+        if t.get("id") == type_id:
+            return str(t.get("guidance", "")).strip()
+    return ""
+
+# In-memory version history for this server run.
+_versions = []          # list of {"prompt": str, "model": str}
+_version_index = -1
+_model_log = []         # ordered unique list of model ids that shaped the prompt
+_last_box = ""          # latest prompt-box text from the client (for autosave)
+_lock = threading.Lock()
+
+
+# ---- Session persistence (SQLite; Library of saved prompts comes later) ----
+def _db() -> sqlite3.Connection:
+    conn = sqlite3.connect(DB_PATH)
+    conn.execute(
+        "CREATE TABLE IF NOT EXISTS sessions ("
+        "id INTEGER PRIMARY KEY AUTOINCREMENT, "
+        "created_at TEXT NOT NULL, updated_at TEXT NOT NULL, data TEXT NOT NULL)"
+    )
+    return conn
+
+
+def _autosave(prompt_box: str | None = None):
+    """Persist the current session (versions + log + prompt box) as a DB row."""
+    global _last_box
+    if prompt_box is not None:
+        _last_box = prompt_box
+    with _lock:
+        payload = {"versions": list(_versions), "version_index": _version_index,
+                   "model_log": list(_model_log), "prompt": _last_box}
+    now = datetime.now(timezone.utc).isoformat()
+    try:
+        with _db() as conn:
+            row = conn.execute("SELECT id FROM sessions ORDER BY id DESC LIMIT 1").fetchone()
+            if row:
+                conn.execute("UPDATE sessions SET updated_at = ?, data = ? WHERE id = ?",
+                             (now, json.dumps(payload), row[0]))
+            else:
+                conn.execute("INSERT INTO sessions (created_at, updated_at, data) VALUES (?, ?, ?)",
+                             (now, now, json.dumps(payload)))
+    except Exception as e:
+        print(f"session autosave failed: {e}")
+
+
+def _autoload():
+    """Restore the latest session into memory at startup (best effort)."""
+    global _version_index, _last_box
+    try:
+        with _db() as conn:
+            row = conn.execute("SELECT data FROM sessions ORDER BY id DESC LIMIT 1").fetchone()
+        if not row:
+            return
+        d = json.loads(row[0])
+        with _lock:
+            _versions.extend(d.get("versions", []))
+            _version_index = d.get("version_index", -1)
+            _model_log.extend(d.get("model_log", []))
+        _last_box = str(d.get("prompt", ""))
+        print(f"restored session: {len(_versions)} version(s), box {len(_last_box)} chars")
+    except Exception as e:
+        print(f"session autoload failed: {e}")
+
+
+def _wipe_sessions():
+    """Delete the newest session row (used by the New button)."""
+    try:
+        with _db() as conn:
+            conn.execute("DELETE FROM sessions WHERE id = "
+                         "(SELECT id FROM sessions ORDER BY id DESC LIMIT 1)")
+    except Exception as e:
+        print(f"session wipe failed: {e}")
+
+
+def _loops(text: str, phrase_words: int = 6, min_repeats: int = 3) -> bool:
+    """True if the same 6-word phrase appears 3+ times — repetition degeneration."""
+    words = re.findall(r"\w+", text.lower())
+    seen: dict = {}
+    for i in range(len(words) - phrase_words + 1):
+        key = " ".join(words[i:i + phrase_words])
+        seen[key] = seen.get(key, 0) + 1
+        if seen[key] >= min_repeats:
+            return True
+    return False
+
+
+def complete(messages, repeat_penalty: float = 1.1):
+    """One OpenAI-compatible chat completion. Returns (text, error)."""
+    conn = mgr.get_active_connection()
+    if conn is None:
+        return None, "No LLM connection configured. Open Settings (gear icon) to add one."
+    model = mgr.get_model()
+    if not model:
+        return None, "No model selected. Open Settings and pick a model."
+
+    headers = {"Content-Type": "application/json"}
+    if conn.api_key:
+        headers["Authorization"] = f"Bearer {conn.api_key}"
+    # reasoning_effort "none" asks hybrid-reasoning servers (PolyStrata, llama.cpp)
+    # to skip chain-of-thought — we only ever want the final prompt text. max_tokens
+    # caps runaway output. repeat_penalty guards against repetition degeneration
+    # loops. All verified to work against the active server.
+    body = json.dumps({
+        "model": model,
+        "messages": messages,
+        "reasoning_effort": "none",
+        "max_tokens": 1024,
+        "repeat_penalty": repeat_penalty,
+    }).encode()
+    req = urllib.request.Request(chat_url(conn.base_url), data=body, headers=headers)
+    try:
+        with urllib.request.urlopen(req, timeout=120) as resp:
+            data = json.loads(resp.read().decode("utf-8", "replace"))
+        text = (data["choices"][0]["message"].get("content") or "").strip()
+        if not text:
+            return None, ("The model replied with no text — its thinking likely consumed "
+                          "the reply because the server ignored reasoning_effort.")
+        return text, None
+    except urllib.error.HTTPError as e:
+        detail = ""
+        try:
+            detail = e.read().decode("utf-8", "replace")[:200]
+        except Exception:
+            pass
+        return None, f"LLM server returned HTTP {e.code}. {detail}".strip()
+    except Exception as e:
+        return None, f"Could not reach the LLM server: {e}"
+
+
+def _complete_checked(messages):
+    """Complete with loop-retry and bold-stripping. Returns (text, error)."""
+    text, err = complete(messages)
+    if err:
+        return None, err
+    if _loops(text):
+        # Repetition degeneration: retry once with a firmer penalty.
+        text, err = complete(messages, repeat_penalty=1.3)
+        if err:
+            return None, err
+        if _loops(text):
+            return None, "The model kept looping on this input — press + for a fresh take or switch models."
+    return re.sub(r"\*\*(.+?)\*\*", r"\1", text), None  # strip markdown bold the model sneaks in
+
+
+def _refine(draft, context="", fresh_take=False, type_id=""):
+    """Flesh out a rough draft into a prompt; append it as a new version."""
+    global _version_index
+    model = mgr.get_model() or "unknown"
+    system = REFINE_SYSTEM
+    guidance = _type_guidance(type_id)
+    if guidance:
+        system = REFINE_SYSTEM + "\n\nThe prompt you write must suit this purpose:\n" + guidance
+    messages = [{"role": "system", "content": system}]
+    if context:
+        messages.append({"role": "user", "content": "Current prompt (context):\n" + context})
+    messages.append({"role": "user", "content": "Rough input:\n" + draft})
+    if fresh_take:
+        messages.append({"role": "user", "content": "Give a fresh take — different structure or emphasis."})
+    text, err = _complete_checked(messages)
+    if err:
+        return None, err
+    with _lock:
+        _versions.append({"prompt": text, "draft": draft, "context": context,
+                          "model": model, "kind": "generate", "type": type_id})
+        if model not in _model_log:
+            _model_log.append(model)
+        _version_index = len(_versions) - 1
+    return text, None
+
+
+def _edit(instruction, base=None, fresh_take=False):
+    """Revise the current prompt per the user's instruction; append it as a new version."""
+    global _version_index
+    if base is None:
+        with _lock:
+            i = _version_index
+            base = _versions[i]["prompt"] if 0 <= i < len(_versions) else None
+    if not base:
+        return None, "Nothing to edit yet — generate a prompt first."
+    if not instruction:
+        return None, "Nothing to edit with — describe the change you want."
+    model = mgr.get_model() or "unknown"
+    messages = [
+        {"role": "system", "content": EDIT_SYSTEM},
+        {"role": "user", "content": "Current prompt:\n" + base},
+        {"role": "user", "content": "Change it like this:\n" + instruction},
+    ]
+    if fresh_take:
+        messages.append({"role": "user", "content": "Give a fresh take on the change — different structure or emphasis."})
+    text, err = _complete_checked(messages)
+    if err:
+        return None, err
+    with _lock:
+        _versions.append({"prompt": text, "draft": instruction, "context": base, "model": model, "kind": "edit"})
+        if model not in _model_log:
+            _model_log.append(model)
+        _version_index = len(_versions) - 1
+    return text, None
+
+
+def _version_state():
+    with _lock:
+        i = _version_index
+        prompt = _versions[i]["prompt"] if 0 <= i < len(_versions) else None
+        return {"prompt": prompt, "index": i, "total": len(_versions), "models": list(_model_log)}
+
+
+def _state_payload() -> dict:
+    return {
+        "connected": mgr.is_connected(),
+        "defaultBaseUrl": mgr.default_base_url,
+        "testModelsListed": bool(mgr.get_state().get("models")),
+        "types": _load_types(),
+        "session": _version_state(),      # restored version state (autoload)
+        "savedPrompt": _last_box,         # restored prompt-box text
+        **mgr.get_state(),
+    }
+
+
+_autoload()  # restore the latest session from the db at startup
+
+
+@app.route("/")
+def index():
+    return render_template("index.html", version=VERSION)
+
+
+@app.get("/favicon.ico")
+def favicon():
+    return send_from_directory(app.static_folder, "favicon.ico")
+
+
+# ---- Refine workflow ---------------------------------------------------------
+@app.post("/api/refine")
+def refine():
+    p = request.get_json(silent=True) or {}
+    draft = str(p.get("draft", "")).strip()
+    context = str(p.get("context", "")).strip()
+    type_id = str(p.get("type", "")).strip()
+    prompt_box = str(p.get("prompt", "")).strip()
+    if not draft:
+        return jsonify({"error": "Nothing to refine."}), 400
+    prompt, err = _refine(draft, context, type_id=type_id)
+    if err:
+        return jsonify({"error": err}), 502
+    _autosave(prompt_box)
+    return jsonify(_version_state())
+
+
+@app.post("/api/edit")
+def edit():
+    p = request.get_json(silent=True) or {}
+    instruction = str(p.get("instruction", "")).strip()
+    prompt_box = str(p.get("prompt", "")).strip()
+    prompt, err = _edit(instruction)
+    if err:
+        return jsonify({"error": err}), 400 if err.startswith("Nothing") else 502
+    _autosave(prompt_box)
+    return jsonify(_version_state())
+
+
+@app.post("/api/session/new")
+def session_new():
+    """Wipe the current session: memory + newest db row — start blank."""
+    global _version_index, _last_box
+    with _lock:
+        _versions.clear()
+        _model_log.clear()
+        _version_index = -1
+    _last_box = ""
+    _wipe_sessions()
+    return jsonify(_version_state())
+
+
+@app.post("/api/session/save")
+def session_save():
+    """Client-side autosave while the user edits the prompt box (debounced)."""
+    p = request.get_json(silent=True) or {}
+    _autosave(str(p.get("prompt", "")))
+    return jsonify({"ok": True})
+
+
+@app.post("/api/versions/next")
+def versions_next():
+    with _lock:
+        if not _versions:
+            return jsonify({"error": "No version yet."}), 400
+        last = _versions[-1]
+    draft = last.get("draft", "")
+    # Regenerate from the newest version's stored input (filled by refine/edit).
+    if last.get("kind") == "edit":
+        prompt, err = _edit(draft, base=last.get("context", ""), fresh_take=True)
+    else:
+        prompt, err = _refine(draft, last.get("context", ""), fresh_take=True,
+                              type_id=last.get("type", ""))
+    if err:
+        return jsonify({"error": err}), 502
+    _autosave()
+    return jsonify(_version_state())
+
+
+@app.post("/api/versions/prev")
+def versions_prev():
+    global _version_index
+    with _lock:
+        if _version_index <= 0:
+            return jsonify({"error": "Already at the first version."}), 400
+        _version_index -= 1
+    _autosave()
+    return jsonify(_version_state())
+
+
+@app.post("/api/versions/forward")
+def versions_forward():
+    global _version_index
+    with _lock:
+        if _version_index >= len(_versions) - 1:
+            return jsonify({"error": "Already at the newest version."}), 400
+        _version_index += 1
+    _autosave()
+    return jsonify(_version_state())
+
+
+# ---- Settings: LLM connection management (plugin public API) ----------------
+@app.get("/api/state")
+def state():
+    return jsonify(_state_payload())
+
+
+@app.post("/api/connections/add")
+def add_connection():
+    p = request.get_json(silent=True) or {}
+    created = mgr.add_connection(
+        name=str(p.get("name", "")), url=str(p.get("url", "")), key=str(p.get("key", ""))
+    )
+    if created is None:
+        return jsonify({"error": "Name is required."}), 400
+    return jsonify(_state_payload())
+
+
+@app.post("/api/connections/save")
+def save_connection():
+    p = request.get_json(silent=True) or {}
+    mgr.save_connection(
+        name=str(p.get("name", "")), url=str(p.get("url", "")), key=str(p.get("key", ""))
+    )
+    return jsonify(_state_payload())
+
+
+@app.post("/api/connections/switch")
+def switch_connection():
+    p = request.get_json(silent=True) or {}
+    mgr.switch_connection(str(p.get("id", "")))
+    return jsonify(_state_payload())
+
+
+@app.post("/api/connections/delete")
+def delete_connection():
+    p = request.get_json(silent=True) or {}
+    mgr.delete_connection(str(p.get("id", "")))
+    return jsonify(_state_payload())
+
+
+@app.post("/api/connections/model")
+def set_model():
+    p = request.get_json(silent=True) or {}
+    mgr.set_model(str(p.get("model", "")) or None)
+    return jsonify(_state_payload())
+
+
+@app.post("/api/connections/test")
+def test_connection():
+    ok = mgr.test_connection()  # synchronous; blocks until the server answers
+    return jsonify({"ok": ok, **_state_payload()})
+
+
+@app.get("/api/version")
+def version():
+    return jsonify({"version": VERSION})
+
+
+def _already_running() -> bool:
+    """True if something already listens on our port (another instance)."""
+    with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as s:
+        s.settimeout(0.5)
+        return s.connect_ex((HOST, PORT)) == 0
+
+
+def _open_existing():
+    print(f"promptographer is already running at {url()} — switching to it.")
+    if "--no-browser" not in sys.argv and os.environ.get("PROMPTOGRAMMER_NO_BROWSER") != "1":
+        webbrowser.open(url())
+
+
+def url() -> str:
+    return f"http://{HOST}:{PORT}"
+
+
+def main():
+    if _already_running():
+        _open_existing()
+        return
+    print(f"promptographer v{VERSION} running at {url()}")
+    if "--no-browser" not in sys.argv and os.environ.get("PROMPTOGRAMMER_NO_BROWSER") != "1":
+        threading.Timer(0.6, lambda: webbrowser.open(url())).start()
+    try:
+        app.run(host=HOST, port=PORT, debug=False, threaded=True)
+    except OSError:
+        # Lost the port race to a second instance — switch to the winner.
+        _open_existing()
+
+
+if __name__ == "__main__":
+    main()

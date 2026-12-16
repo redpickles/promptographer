@@ -1,0 +1,671 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>promptographer</title>
+<link rel="icon" type="image/x-icon" href="{{ url_for('static', filename='favicon.ico') }}">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Koh+Santepheap:wght@300;400;700;900&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --bg: #0b0d12;
+    --panel: #12151d;
+    --panel-2: #171b25;
+    --line: #232836;
+    --text: #e8eaf0;
+    --muted: #8a91a4;
+    --faint: #565e72;
+    --accent: #c9a86a;
+    --accent-soft: rgba(201, 168, 106, 0.14);
+    --danger: #ff6b6b;
+    --ok: #37c57d;
+    --radius: 14px;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { height: 100%; }
+  body {
+    background:
+      radial-gradient(1200px 600px at 70% -10%, rgba(201,168,106,0.07), transparent 60%),
+      radial-gradient(900px 500px at 0% 110%, rgba(96,120,255,0.06), transparent 55%),
+      var(--bg);
+    color: var(--text);
+    font-family: "Segoe UI", "Inter", system-ui, -apple-system, sans-serif;
+    display: flex;
+    flex-direction: column;
+    height: 100vh;
+    overflow: hidden;
+  }
+
+  /* ---------- Header / logo ---------- */
+  header {
+    padding: 22px 28px 16px;
+    display: flex;
+    align-items: baseline;
+    gap: 14px;
+    border-bottom: 1px solid var(--line);
+  }
+  .logo {
+    font-family: "Koh Santepheap", "Segoe UI", serif;
+    font-weight: 700;
+    font-size: 27px;
+    letter-spacing: 0.5px;
+    background: linear-gradient(120deg, #f3e6c8 0%, var(--accent) 55%, #8a6d3b 100%);
+    -webkit-background-clip: text;
+    background-clip: text;
+    color: transparent;
+  }
+  .tagline {
+    color: var(--muted);
+    font-size: 12px;
+    font-weight: 300;
+    letter-spacing: 1.5px;
+    text-transform: uppercase;
+  }
+  .header-right { margin-left: auto; display: flex; align-items: center; gap: 12px; }
+  .status-dot { display: inline-flex; align-items: center; gap: 7px; font-size: 12px; color: var(--muted); }
+  .status-dot::before { content: ""; width: 8px; height: 8px; border-radius: 50%; background: var(--muted); }
+  .status-dot.ok::before { background: var(--ok); }
+  .status-dot.err::before { background: var(--danger); }
+  .gear {
+    background: transparent; border: 1px solid var(--line); color: var(--muted);
+    width: 36px; height: 36px; border-radius: 10px; cursor: pointer;
+    font-size: 16px; transition: color .15s, border-color .15s;
+  }
+  .gear:hover { color: var(--accent); border-color: var(--accent); }
+  .new-btn {
+    background: transparent; border: 1px solid var(--line); color: var(--muted);
+    height: 36px; padding: 0 14px; border-radius: 10px; cursor: pointer;
+    font-size: 13px; letter-spacing: 0.5px; transition: color .15s, border-color .15s;
+  }
+  .new-btn:hover { color: var(--accent); border-color: var(--accent); }
+  .version { color: var(--muted); font-size: 11px; letter-spacing: 1px; opacity: 0.7; }
+
+  /* ---------- Layout ---------- */
+  main { flex: 1; display: flex; gap: 18px; padding: 20px 28px; min-height: 0; }
+  .chat-col {
+    flex: 1; display: flex; flex-direction: column; min-width: 0;
+    background: rgba(18, 21, 29, 0.55); border: 1px solid var(--line);
+    border-radius: var(--radius); overflow: hidden;
+  }
+  .chat-head {
+    padding: 12px 16px; border-bottom: 1px solid var(--line);
+    display: flex; align-items: baseline; gap: 10px; position: relative;
+    font-size: 13px; letter-spacing: 1.2px; text-transform: uppercase; color: var(--muted);
+  }
+  .chat-head .name { color: var(--text); font-weight: 600; }
+  .log-btn {
+    margin-left: auto; position: relative; align-self: center;
+    background: transparent; border: 1px solid var(--line); color: var(--muted);
+    width: 34px; height: 34px; border-radius: 8px; cursor: pointer;
+    font-family: Georgia, "Times New Roman", serif; font-style: italic; font-size: 21px;
+    transition: color .15s, border-color .15s;
+  }
+  .log-btn:hover, .log-btn.open { color: var(--accent); border-color: var(--accent); }
+  .log-btn .log-count {
+    position: absolute; top: -6px; right: -6px; min-width: 15px; height: 15px;
+    padding: 0 3px; border-radius: 8px; background: var(--accent); color: #14100a;
+    font-size: 10px; font-weight: 700; line-height: 15px; text-align: center;
+  }
+  .log-pop {
+    position: absolute; top: calc(100% + 6px); right: 0; z-index: 5;
+    min-width: 220px; max-width: 340px; background: var(--panel);
+    border: 1px solid var(--line); border-radius: 10px; padding: 8px;
+    box-shadow: 0 12px 30px rgba(0,0,0,0.45);
+    font-size: 12px; text-transform: none; letter-spacing: 0; color: var(--muted);
+  }
+  .log-pop .log-title { color: var(--faint); font-size: 10.5px; letter-spacing: 1px; text-transform: uppercase; padding: 2px 6px 6px; }
+  .log-pop .log-model { padding: 4px 6px; color: var(--text); word-break: break-all; }
+  .log-pop .log-model + .log-model { border-top: 1px solid var(--line); }
+
+  /* ---------- Left: prompt box (80%) + live input (20%) ---------- */
+  .prompt-box {
+    flex: 4; overflow-y: auto; padding: 18px 20px; outline: none;
+    font-family: "Koh Santepheap", "Segoe UI", serif; font-weight: 300;
+    font-size: 20px; line-height: 1.5; color: #f4f6fb; caret-color: var(--accent);
+  }
+  .prompt-box::-webkit-scrollbar { width: 8px; }
+  .prompt-box::-webkit-scrollbar-thumb { background: var(--line); border-radius: 8px; }
+  .prompt-box:empty::before { content: attr(data-placeholder); color: var(--faint); pointer-events: none; }
+
+  .live-input {
+    flex: 1; min-height: 72px; border-top: 1px solid var(--line);
+    padding: 14px 18px; overflow-y: auto; outline: none;
+    font-family: "Koh Santepheap", "Segoe UI", serif; font-weight: 300;
+    font-size: 22px; line-height: 1.45; color: var(--text); caret-color: var(--accent);
+  }
+  .live-input::-webkit-scrollbar { width: 8px; }
+  .live-input::-webkit-scrollbar-thumb { background: var(--line); border-radius: 8px; }
+  .live-input:empty::before { content: attr(data-placeholder); color: var(--faint); pointer-events: none; }
+
+  .hint {
+    padding: 8px 16px; border-top: 1px solid var(--line);
+    color: var(--muted); font-size: 12px;
+    display: flex; align-items: center; gap: 12px;
+  }
+  .modes { margin-left: auto; display: flex; flex: none; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; }
+  .type-wrap { display: flex; align-items: center; gap: 8px; flex: none; }
+  .type-wrap label { color: var(--muted); font-size: 12px; letter-spacing: 0.4px; }
+  .type-wrap select {
+    background: var(--panel-2); border: 1px solid var(--line); color: var(--text);
+    border-radius: 8px; padding: 5px 10px; font-size: 12.5px; cursor: pointer; outline: none;
+    transition: border-color .15s;
+  }
+  .type-wrap select:hover { border-color: var(--muted); }
+  .type-wrap select:focus { border-color: var(--accent); }
+  .mode {
+    background: transparent; border: none; color: var(--muted); cursor: pointer;
+    padding: 4px 12px; font-size: 10.5px; letter-spacing: 1px; text-transform: uppercase;
+    transition: color .15s, background .15s;
+  }
+  .mode + .mode { border-left: 1px solid var(--line); }
+  .mode:hover { color: var(--text); }
+  .mode.active { background: var(--accent-soft); color: var(--accent); }
+
+  /* ---------- Middle chevron ---------- */
+  .chevrons { align-self: center; display: flex; flex-direction: column; gap: 2px; }
+  .chevron {
+    align-self: center; display: flex; align-items: center; justify-content: center;
+    background: none; border: none; cursor: pointer; padding: 8px;
+    font-family: "Koh Santepheap", "Segoe UI", serif; font-size: 64px; line-height: 1;
+    color: var(--accent); opacity: 0.85; user-select: none;
+    text-shadow: 0 0 24px rgba(201,168,106,0.35);
+    transition: opacity .15s, transform .15s;
+    animation: drift 3s ease-in-out infinite;
+  }
+  .chevron:hover { opacity: 1; transform: scale(1.12); }
+  .chevron:disabled { opacity: 0.25; cursor: default; animation: none; }
+  @keyframes drift { 0%,100% { transform: translateX(0); opacity: 0.85; } 50% { transform: translateX(-6px); opacity: 1; } }
+
+  /* ---------- Right: AI view (same style as the left, no bubbles) ---------- */
+  .ai-view {
+    flex: 1; overflow-y: auto; padding: 18px 20px;
+    font-family: "Koh Santepheap", "Segoe UI", serif; font-weight: 300;
+    font-size: 20px; line-height: 1.5; color: #f4f6fb;
+    white-space: pre-wrap; word-wrap: break-word;
+  }
+  .ai-view::-webkit-scrollbar { width: 8px; }
+  .ai-view::-webkit-scrollbar-thumb { background: var(--line); border-radius: 8px; }
+  .ai-view .hl { color: var(--accent); background: var(--accent-soft); border-radius: 4px; padding: 0 2px; }
+  .ai-view.error { color: #ffb3b3; }
+  .ai-view .placeholder { color: var(--muted); }
+
+  .typing { display: inline-flex; gap: 5px; padding: 6px 0; }
+  .typing span { width: 6px; height: 6px; border-radius: 50%; background: var(--muted); animation: blink 1.2s infinite ease-in-out; }
+  .typing span:nth-child(2) { animation-delay: 0.15s; }
+  .typing span:nth-child(3) { animation-delay: 0.3s; }
+  @keyframes blink { 0%,80%,100% { opacity: 0.25; transform: translateY(0); } 40% { opacity: 1; transform: translateY(-3px); } }
+
+  /* prev / next */
+  .nav { display: inline-flex; gap: 6px; margin-left: 10px; }
+  .nav button {
+    background: transparent; border: 1px solid var(--line); color: var(--muted);
+    width: 28px; height: 28px; border-radius: 8px; cursor: pointer; font-size: 15px;
+    transition: color .15s, border-color .15s;
+  }
+  .nav button:hover:not(:disabled) { color: var(--accent); border-color: var(--accent); }
+  .nav button:disabled { opacity: 0.35; cursor: default; }
+  .nav .count { align-self: center; font-size: 11px; color: var(--muted); }
+
+  /* ---------- Settings modal ---------- */
+  .overlay {
+    position: fixed; inset: 0; background: rgba(5,6,9,0.7); backdrop-filter: blur(4px);
+    display: none; align-items: center; justify-content: center; z-index: 10;
+  }
+  .overlay.open { display: flex; }
+  .modal {
+    width: min(640px, 92vw); max-height: 88vh; overflow-y: auto;
+    background: var(--panel); border: 1px solid var(--line); border-radius: 16px;
+    padding: 24px 26px; box-shadow: 0 24px 60px rgba(0,0,0,0.5);
+  }
+  .modal::-webkit-scrollbar { width: 8px; }
+  .modal::-webkit-scrollbar-thumb { background: var(--line); border-radius: 8px; }
+  .modal h2 { font-family: "Koh Santepheap", serif; font-weight: 400; font-size: 20px; color: var(--accent); margin-bottom: 4px; }
+  .modal .sub { color: var(--muted); font-size: 13px; margin-bottom: 18px; }
+  .modal label { display: block; font-size: 12px; color: var(--muted); margin-bottom: 5px; letter-spacing: 0.4px; }
+  input[type="text"] {
+    width: 100%; background: var(--panel); border: 1px solid var(--line);
+    border-radius: var(--radius); color: var(--text); font-size: 14.5px;
+    padding: 11px 14px; outline: none; transition: border-color .2s, box-shadow .2s;
+  }
+  input[type="text"]::placeholder { color: var(--muted); }
+  input[type="text"]:focus { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
+  .conn-list { display: flex; flex-direction: column; gap: 6px; margin-bottom: 16px; }
+  .conn {
+    display: flex; align-items: center; gap: 10px; width: 100%; text-align: left;
+    background: var(--panel-2); border: 1px solid var(--line); border-radius: 10px;
+    color: var(--text); padding: 10px 14px; font-size: 13.5px; cursor: pointer;
+  }
+  .conn.active { border-color: var(--accent); background: var(--accent-soft); }
+  .conn .url { color: var(--muted); font-size: 12px; margin-left: auto; }
+  .conn .key { color: var(--muted); font-size: 11.5px; }
+  .empty-list { color: var(--muted); font-size: 13px; padding: 6px 2px; }
+  .modal .actions { display: flex; gap: 10px; flex-wrap: wrap; margin: 14px 0 18px; }
+  .btn {
+    background: var(--accent); color: #14100a; border: none; border-radius: var(--radius);
+    padding: 11px 18px; font-size: 14.5px; font-weight: 600; cursor: pointer;
+    transition: filter .15s, transform .1s;
+  }
+  .btn:hover { filter: brightness(1.1); }
+  .btn:active { transform: scale(0.97); }
+  .btn.ghost { background: transparent; color: var(--muted); border: 1px solid var(--line); }
+  .btn.ghost:hover { color: var(--text); border-color: var(--muted); }
+  .test-status { font-size: 13px; margin-top: 8px; }
+  .test-status.ok { color: var(--ok); }
+  .test-status.err { color: var(--danger); }
+  .test-status.idle { color: var(--muted); }
+  .readout { font-size: 13px; color: var(--muted); margin-top: 10px; }
+  .readout b { color: var(--accent); font-weight: 600; }
+  .modal-close { float: right; background: none; border: none; color: var(--muted); font-size: 20px; cursor: pointer; padding: 2px 6px; }
+  .modal-close:hover { color: var(--text); }
+
+  @media (max-width: 860px) {
+    main { flex-direction: column; overflow-y: auto; }
+    .chat-col { min-height: 320px; }
+    .chevrons { flex-direction: row; gap: 0; }
+    .chevron { animation: none; font-size: 40px; margin: 0 -6px; }
+  }
+</style>
+</head>
+<body>
+  <header>
+    <div class="logo">promptographer</div>
+    <div class="tagline">a quiet place for ideas</div>
+    <div class="header-right">
+      <span class="status-dot" id="status-dot">not connected</span>
+      <button class="new-btn" id="new-btn" title="Wipe the session — start fresh and blank">New</button>
+      <button class="gear" id="gear" title="Settings — LLM Connection">&#9881;</button>
+      <span class="version">v{{ version }}</span>
+    </div>
+  </header>
+
+  <main>
+    <section class="chat-col">
+      <div class="chat-head">
+        <span class="name">Prompt</span>
+        <button class="log-btn" id="log-btn" title="Models that shaped this prompt">i<span class="log-count" id="log-count" hidden></span></button>
+        <div class="log-pop" id="log-pop" hidden></div>
+      </div>
+      <div class="prompt-box" id="prompt-box" contenteditable="true" spellcheck="false"
+           data-placeholder="The prompt lives here — press ❮ to copy the AI's version."></div>
+      <div class="live-input" id="live-input" contenteditable="true" spellcheck="false"
+           data-placeholder="Rough words… press ❯ to send"></div>
+      <div class="hint">
+        <span id="hint-text" hidden>Type rough words or ideas — press ❯ to send.</span>
+        <span class="type-wrap" id="type-wrap">
+          <label for="type-select">Type:</label>
+          <select id="type-select"></select>
+        </span>
+        <div class="modes">
+          <button class="mode active" id="mode-generate">Generate</button>
+          <button class="mode" id="mode-edit">Edit</button>
+        </div>
+      </div>
+    </section>
+
+    <div class="chevrons">
+      <button class="chevron" id="chevron" title="Copy the AI's version into the prompt box" disabled>&#10094;</button>
+      <button class="chevron" id="send" title="Send your text to the AI" disabled>&#10095;</button>
+    </div>
+
+    <section class="chat-col">
+      <div class="chat-head">
+        <span class="name">AI</span>
+        <span class="nav">
+          <button id="prev" title="Previous version" disabled>&#8249;</button>
+          <span class="count" id="count"></span>
+          <button id="next" title="Next version" disabled>&#8250;</button>
+          <button id="regen" title="Generate another version" disabled>+</button>
+        </span>
+      </div>
+      <div class="ai-view" id="ai-view"><span class="placeholder">Standing by.</span></div>
+    </section>
+  </main>
+
+  <!-- Settings modal -->
+  <div class="overlay" id="overlay">
+    <div class="modal">
+      <button class="modal-close" id="close-settings" title="Close">&times;</button>
+      <h2>Settings — LLM Connection</h2>
+      <div class="sub">Connection profiles for any OpenAI-compatible server (Ollama, LM Studio, vLLM, OpenAI&hellip;). Click a row to switch; edit the active one below.</div>
+
+      <div class="conn-list" id="conn-list"></div>
+
+      <label for="f-name">Connection name (required)</label>
+      <input type="text" id="f-name" autocomplete="off">
+      <label for="f-url">Base URL</label>
+      <input type="text" id="f-url" autocomplete="off" placeholder="http://localhost:11434">
+      <label for="f-key">API key (optional)</label>
+      <input type="text" id="f-key" autocomplete="off">
+
+      <div class="actions">
+        <button class="btn" id="btn-save">Save changes</button>
+        <button class="btn ghost" id="btn-add">+ Add a new connection</button>
+        <button class="btn ghost" id="btn-forget">Forget</button>
+      </div>
+
+      <label for="f-model">Model</label>
+      <input type="text" id="f-model" list="model-list" autocomplete="off" placeholder="pick or type a model id">
+      <datalist id="model-list"></datalist>
+
+      <div class="actions">
+        <button class="btn" id="btn-test">Test connection</button>
+      </div>
+      <div class="test-status idle" id="test-status">Set a URL and test.</div>
+      <div class="readout" id="readout">Not connected</div>
+    </div>
+  </div>
+
+<script>
+  const $ = (id) => document.getElementById(id);
+  const live = $("live-input"), promptBox = $("prompt-box"), aiView = $("ai-view");
+  const overlay = $("overlay"), hintText = $("hint-text");
+  const statusDot = $("status-dot");
+  const logBtn = $("log-btn"), logPop = $("log-pop"), logCount = $("log-count");
+  const chevron = $("chevron"), sendBtn = $("send"), prevBtn = $("prev"), nextBtn = $("next"), regenBtn = $("regen"), countEl = $("count");
+  let busy = false;
+  let mode = "generate";
+  let ver = { prompt: null, index: -1, total: 0, models: [] };
+
+  // ---- model log popover ----
+  function renderLog(models) {
+    logCount.hidden = !models.length;
+    logCount.textContent = models.length;
+    logPop.innerHTML = "";
+    const t = document.createElement("div");
+    t.className = "log-title";
+    t.textContent = models.length ? "Models that shaped this prompt" : "No models have worked on the prompt yet";
+    logPop.appendChild(t);
+    for (const m of models) {
+      const row = document.createElement("div");
+      row.className = "log-model";
+      row.textContent = m;
+      logPop.appendChild(row);
+    }
+  }
+  logBtn.onclick = () => {
+    const open = logPop.hidden;
+    logPop.hidden = !open;
+    logBtn.classList.toggle("open", open);
+  };
+  document.addEventListener("click", (e) => {
+    if (!logBtn.contains(e.target) && !logPop.contains(e.target)) {
+      logPop.hidden = true; logBtn.classList.remove("open");
+    }
+  });
+
+  function esc(s) { const d = document.createElement("div"); d.textContent = s; return d.innerHTML; }
+  function liveText() { return live.textContent.replace(/\u00a0/g, " ").trim(); }
+  function boxText() { return promptBox.textContent.replace(/\u00a0/g, " ").trim(); }
+
+  // ---- input modes: Generate (flesh out rough words, with a Type dropdown) vs Edit ----
+  const HINTS = {
+    generate: "Type rough words or ideas — press ❯ to send.",
+  };
+  const PLACEHOLDERS = {
+    generate: "Rough words… press ❯ to send",
+    edit: "e.g. make it darker, add rain, shorter…",
+  };
+  const typeWrap = $("type-wrap"), typeSelect = $("type-select");
+  function applyModeDisplay() {
+    // Generate: the hint text is replaced by the Type dropdown. Edit: no hint.
+    hintText.hidden = true;
+    typeWrap.hidden = mode !== "generate";
+  }
+  function setMode(m) {
+    mode = m;
+    $("mode-generate").classList.toggle("active", m === "generate");
+    $("mode-edit").classList.toggle("active", m === "edit");
+    hintText.textContent = HINTS[m] ?? "";
+    live.dataset.placeholder = PLACEHOLDERS[m];
+    applyModeDisplay();
+    live.focus();
+  }
+  $("mode-generate").onclick = () => setMode("generate");
+  $("mode-edit").onclick = () => setMode("edit");
+
+  async function api(path, body) {
+    const res = await fetch(path, {
+      method: body ? "POST" : "GET",
+      headers: { "Content-Type": "application/json" },
+      body: body ? JSON.stringify(body) : undefined,
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(data.error || `Request failed (HTTP ${res.status})`);
+    return data;
+  }
+
+  // ---- highlighting the user's words inside the AI text ----
+  function escapeRe(w) { return w.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"); }
+  const STOP = new Set(["the","and","with","for","that","this","from","into","have","are","was","were","its","out","all","one","you","your","when","then","than","also","just","like","make","very","some","what","will","about"]);
+  function highlight(text, draft) {
+    if (!draft) return esc(text);
+    const words = [...new Set((draft.toLowerCase().match(/[a-z0-9]{3,}/g) || []))].filter((w) => !STOP.has(w));
+    if (!words.length) return esc(text);
+    const re = new RegExp("\\b(" + words.map(escapeRe).join("|") + ")\\b", "gi");
+    return esc(text).replace(re, '<span class="hl">$1</span>');
+  }
+
+  function updateSend() { sendBtn.disabled = busy || !liveText(); }
+  sendBtn.onclick = () => refineNow();
+
+  function renderVersion() {
+    chevron.disabled = !ver.prompt;
+    updateSend();
+    prevBtn.disabled = busy || ver.index <= 0;
+    nextBtn.disabled = busy || !ver.prompt || ver.index >= ver.total - 1;
+    regenBtn.disabled = busy || !ver.prompt;
+    countEl.textContent = ver.total ? (ver.index + 1) + " / " + ver.total : "";
+    renderLog(ver.models || []);
+    if (!ver.prompt) {
+      aiView.classList.remove("error");
+      aiView.innerHTML = '<span class="placeholder">Standing by.</span>';
+      return;
+    }
+    aiView.classList.remove("error");
+    aiView.innerHTML = highlight(ver.prompt, lastDraft);
+  }
+
+  let lastDraft = "";
+
+  function showTyping() {
+    aiView.classList.remove("error");
+    aiView.innerHTML = '<div class="typing"><span></span><span></span><span></span></div>';
+  }
+  function showError(msg) {
+    aiView.classList.add("error");
+    aiView.textContent = msg;
+  }
+
+  // ---- refine workflow ----
+  async function refineNow() {
+    const text = liveText();
+    if (!text || busy) return;
+    busy = true;
+    lastDraft = mode === "generate" ? text : "";  // edit instructions are not key words to keep
+    renderVersion(); showTyping();
+    try {
+      ver = await api(
+        mode === "generate" ? "/api/refine" : "/api/edit",
+        mode === "generate"
+          ? { draft: text, context: boxText(), type: typeSelect.value, prompt: boxText() }
+          : { instruction: text, prompt: boxText() }
+      );
+    } catch (err) {
+      showError(err.message);
+    } finally {
+      busy = false;
+      hintText.textContent = HINTS[mode] ?? "";
+      applyModeDisplay();
+      renderVersion();
+      live.focus();
+    }
+  }
+
+  live.addEventListener("input", updateSend);
+  live.addEventListener("blur", () => { if (!liveText()) live.innerHTML = ""; });
+
+  // ---- autosave: debounce prompt-box edits to the db ----
+  let saveTimer = null;
+  function queueBoxSave() {
+    clearTimeout(saveTimer);
+    saveTimer = setTimeout(() => api("/api/session/save", { prompt: boxText() }).catch(() => {}), 900);
+  }
+  promptBox.addEventListener("input", queueBoxSave);
+
+  nextBtn.onclick = async () => {
+    if (busy || nextBtn.disabled) return;
+    try { ver = await api("/api/versions/forward", {}); renderVersion(); }
+    catch (err) { showError(err.message); }
+    live.focus();
+  };
+  regenBtn.onclick = async () => {
+    if (busy) return;
+    busy = true; renderVersion(); showTyping();
+    try { ver = await api("/api/versions/next", {}); }
+    catch (err) { showError(err.message); }
+    finally { busy = false; renderVersion(); live.focus(); }
+  };
+  prevBtn.onclick = async () => {
+    if (busy || ver.index <= 0) return;
+    try { ver = await api("/api/versions/prev", {}); renderVersion(); }
+    catch (err) { showError(err.message); }
+    live.focus();
+  };
+
+  chevron.onclick = () => {
+    if (!ver.prompt) return;
+    promptBox.textContent = ver.prompt;
+    queueBoxSave();  // textContent set programmatically doesn't fire "input"
+    live.textContent = "";
+    updateSend();
+    // transient confirmation: swap the Type dropdown for a hint, then restore
+    clearTimeout(chevron._t);
+    hintText.textContent = "Copied to the prompt box — type fresh rough words.";
+    hintText.hidden = false; typeWrap.hidden = true;
+    chevron._t = setTimeout(applyModeDisplay, 2500);
+    live.focus();
+  };
+
+  // ---- settings (unchanged plugin binding) ----
+  let state = null;
+  function maskKey(key) {
+    if (!key) return "no key";
+    if (key.length <= 5) return "••••••";
+    return key.slice(0, 3) + "…" + key.slice(-2);
+  }
+  function renderState(s) {
+    state = s;
+    statusDot.className = "status-dot" + (s.model ? " ok" : (s.connected === "err" ? " err" : ""));
+    statusDot.textContent = s.model ? "connected · " + s.model : (s.connected === "err" ? "could not connect" : "not connected");
+
+    const list = $("conn-list");
+    list.innerHTML = "";
+    const conns = s.connections || [];
+    if (!conns.length) {
+      const p = document.createElement("div");
+      p.className = "empty-list";
+      p.textContent = "No connections yet — give it a name, a URL and a key, then press Add.";
+      list.appendChild(p);
+    }
+    for (const c of conns) {
+      const btn = document.createElement("button");
+      btn.className = "conn" + (c.id === s.activeConnectionId ? " active" : "");
+      btn.innerHTML =
+        "<span>" + esc(c.name) + "</span>" +
+        '<span class="key">' + esc(maskKey(c.apiKey)) + "</span>" +
+        '<span class="url">' + esc(c.baseUrl) + "</span>";
+      btn.onclick = async () => { renderState(await api("/api/connections/switch", { id: c.id })); refreshLater(); };
+      list.appendChild(btn);
+    }
+
+    const active = s.activeConnection;
+    $("f-name").value = active ? active.name : "";
+    $("f-url").value = active ? active.baseUrl : (s.defaultBaseUrl || "http://localhost:11434");
+    $("f-key").value = active ? active.apiKey : "";
+
+    $("model-list").innerHTML = (s.models || []).map((m) => '<option value="' + esc(m) + '"></option>').join("");
+    $("f-model").value = s.model || "";
+
+    // prompt types from config.json (id + label)
+    const types = s.types || [];
+    const keep = typeSelect.value;
+    typeSelect.innerHTML = types.map((t) => '<option value="' + esc(t.id) + '">' + esc(t.label) + "</option>").join("");
+    if (keep && types.some((t) => t.id === keep)) typeSelect.value = keep;
+
+    const st = $("test-status");
+    if (s.connected === "ok") {
+      st.textContent = s.testModelsListed ? "● Connected" : "● Connected — the server listed no models";
+      st.className = "test-status ok";
+    } else if (s.connected === "err") {
+      st.textContent = "○ Could not connect";
+      st.className = "test-status err";
+    } else {
+      st.textContent = "Set a URL and test.";
+      st.className = "test-status idle";
+    }
+    $("readout").innerHTML = s.model ? "Connected: <b>" + esc(s.model) + "</b>" : "Not connected";
+  }
+  function refreshLater() {
+    api("/api/state").then(renderState).catch(() => {});
+    setTimeout(() => api("/api/state").then(renderState).catch(() => {}), 700);
+  }
+  async function refreshState() { renderState(await api("/api/state")); }
+
+  $("btn-save").onclick = async () => {
+    renderState(await api("/api/connections/save", { name: $("f-name").value, url: $("f-url").value, key: $("f-key").value }));
+    refreshLater();
+  };
+  $("btn-add").onclick = async () => {
+    try {
+      renderState(await api("/api/connections/add", { name: $("f-name").value, url: $("f-url").value, key: $("f-key").value }));
+      refreshLater();
+    } catch (err) { alert(err.message); }
+  };
+  $("btn-forget").onclick = async () => {
+    if (!state || !state.activeConnectionId) return;
+    renderState(await api("/api/connections/delete", { id: state.activeConnectionId }));
+    refreshLater();
+  };
+  $("f-model").addEventListener("change", async () => {
+    renderState(await api("/api/connections/model", { model: $("f-model").value }));
+  });
+  $("btn-test").onclick = async () => {
+    const st = $("test-status");
+    st.textContent = "Testing…"; st.className = "test-status idle";
+    renderState(await api("/api/connections/test", {}));
+  };
+  $("new-btn").onclick = async () => {
+    if (busy) return;
+    if (!confirm("Start fresh? This wipes the current prompt and all versions.")) return;
+    try {
+      ver = await api("/api/session/new", {});
+      lastDraft = "";
+      promptBox.textContent = "";
+      live.textContent = "";
+      updateSend();
+      renderVersion();
+      live.focus();
+    } catch (err) {
+      showError(err.message);
+    }
+  };
+  $("gear").onclick = () => { overlay.classList.add("open"); refreshState().catch(() => {}); };
+  $("close-settings").onclick = () => overlay.classList.remove("open");
+  overlay.addEventListener("click", (e) => { if (e.target === overlay) overlay.classList.remove("open"); });
+
+  // boot
+  applyModeDisplay();
+  refreshState()
+    .then(() => {
+      // restore the autosaved session (autoload happens server-side at startup)
+      if (state.session) { ver = state.session; renderVersion(); }
+      if (state.savedPrompt) promptBox.textContent = state.savedPrompt;
+      if (!state.connections || !state.connections.length) overlay.classList.add("open");
+    })
+    .catch(() => {});
+  live.focus();
+</script>
+</body>
+</html>

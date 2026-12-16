@@ -1,0 +1,50 @@
+# AI Project State
+
+## Project Overview
+`promptographer` — a simple, sophisticated chat app (Python/Flask), dark UI,
+Koh Santepheap logo font. Dual chat panes: left = user input, right = AI-only.
+LLM connectivity via the `llm-connection-manager-python` plugin (Settings modal).
+
+## Stack & Architecture
+- **Language/Framework:** Python 3 + Flask 3.x; frontend is plain HTML/CSS/JS; sessions persist in SQLite (`data/promptographer.db`, stdlib `sqlite3`)
+- **Core Dependencies:** flask only; plugin is stdlib-only, imported read-only from `plugins/llm-connection-manager-python` via sys.path insert
+- **Entrypoints:** `promptographer.py` (http://127.0.0.1:5731); `launch.bat` (venv + deps + run)
+- **Data Flow:** Browser → `/api/refine` (Generate) / `/api/edit` (Edit) → `complete()` → OpenAI-compatible `/chat/completions` of the plugin's active connection; Settings modal → `/api/connections/*` → plugin public API
+
+## Status & Constraints
+- **Current Status:** Working v0.2.2.2, verified live against PolyStrata (gemma-4-26b-a4b): refine + edit cycle produces clean, revised prompts.
+- **Known Blockers / Constraints:** None.
+
+## Decisions & Gotchas
+- `icon.svg` — app icon: lowercase gold "p" (gradient #f3e6c8→#c9a86a→#8a6d3b) on dark #0b0d12 rounded square; Koh Santepheap 700 latin subset embedded as base64 woff2 data-URI (~17 KB), so it renders correctly anywhere. Verified side-by-side against the live font.
+- Version defined once in `promptographer.py` (`VERSION`), injected into the page.
+- Single instance via pre-flight port check + OSError fallback in `main()`; a losing instance just opens the winner's URL.
+- Plugin manager uses `prefix="promptographer"` and default JsonStore (`%APPDATA%\llm-connection-manager\connections.json`) — prefix isolates our profiles from other apps' `chatbox` bucket. Never modify `plugins/` (read-only rule).
+- `auto_refresh_threaded=True` on the manager → add/save/switch/delete return immediately; frontend refetches state after ~0.7 s to pick up async model lists.
+- Versions are in-memory only, lost on restart.
+- `--no-browser` / `PROMPTOGRAMMER_NO_BROWSER=1` suppress auto browser open.
+- Plugin semantics preserved: key masking first3…last2, blank-name rejection, "server listed no models" status.
+
+## Latest Session Delta
+- v0.2.2.2: AI-pane nav is now ‹ prev / › next / **+** fresh take. › steps *forward* through history via new `/api/versions/forward` (mirror of prev; disabled at the newest); the old regenerate behaviour moved to the **+** button (`/api/versions/next`, unchanged server-side). Loop-error message now says "press +".
+- v0.2.2.0: session persistence. `data/promptographer.db` (SQLite, sessions table: created_at/updated_at/data JSON). `_autosave()` upserts the newest row after every change (refine/edit/next/prev + client debounced `/api/session/save` on prompt-box edits, 900 ms); `_autoload()` restores the latest row into memory at import; `/api/state` carries `session` + `savedPrompt` so the UI boots restored. New button wipes memory + newest DB row. Future: expand into a Library of saved prompts (schema already allows many rows; autosave currently always targets the newest).
+- v0.2.1.3: "New" button beside the gear — `/api/session/new` wipes versions/model log/index under the lock; frontend confirms, then clears prompt box, live input, versions and log (AI view back to "Standing by."). Ignored while busy.
+- v0.2.2.1: Edit mode no longer shows a hint text (the "Describe the change…" line is gone; the input placeholder is the only guide). The chevron's "Copied…" flash is unchanged.
+- v0.2.1.2: prompt types. The generate-mode hint text is replaced by a "Type:" dropdown (Image / Video / Music generation, Vibe coding app, Story idea) fed from `config.json` via `/api/state`. The selected type's `guidance` is appended to REFINE_SYSTEM so the AI writes wording suited to that purpose; the type is stored per version and reused on › fresh takes. The chevron's "Copied…" message flashes for 2.5 s then restores the dropdown.
+- v0.2.1.1: manual send — the 5-second idle trigger is gone; ❯ under ❮ sends the live input (mode-aware: /api/refine or /api/edit), disabled when empty or busy; hints/placeholders updated.
+- v0.2.1.0: two input modes. Generate = refine-by-pause (unchanged). Edit = instruction-driven revision of the current AI version (`/api/edit`, `EDIT_SYSTEM`); each edit appends a version (`kind: "edit"`), › re-applies the edit with a fresh take. Toggle lives in the hint bar; in Edit mode instruction words are not highlighted.
+- v0.2.0.8: repetition-degeneration guard. Requests carry `repeat_penalty: 1.1`; `_loops()` (same 6-word phrase ≥3×) triggers one retry at 1.3, then a friendly error. Loops on PolyStrata/gemma-4 are stochastic (same input sometimes clean, sometimes looped); server accepts `repeat_penalty` plus OpenAI `frequency_penalty`/`presence_penalty`.
+- v0.2.0.7: fix leaked reasoning + runaway loop. `complete()` now sends `reasoning_effort: "none"` and `max_tokens: 1024`; empty content returns a friendly error instead of a blank version. Verified live: clean prompt, no thinking text.
+- v0.2.0.5: fix Test Connection wiping the list — button sent GET to a POST endpoint (405 → HTML → `renderState({})`). Now passes `{}`; `api()` throws on any non-OK response instead of silently returning `{}`. Verified: connections persist across `/api/connections/test`.
+- v0.2.0.3: model readout removed from AI pane head; prompt-box header gained a model-log icon (big italic "i" + count badge, popover listing models that shaped the prompt). Server keeps an ordered unique `_model_log`, appended per successful refine; `/api/versions/*` and `/api/refine` payloads now include `models`.
+- v0.2.0.0: refine-by-pause workflow. 5s idle → `/api/refine` fleshes rough draft into a prompt (user words highlighted client-side, stopwords filtered, `**` stripped server-side); `/api/versions/next|prev` version stepping; ❮ chevron copies current version into prompt box + clears input. Verified full cycle against live LLM. Old `/api/chat` removed.
+
+## Gotchas (verified the hard way)
+- Flask caches templates when debug=False → **restart the server after template edits** (browser reload alone won't pick them up).
+- The browser `api()` helper uses POST only when a body is passed; pass `{}` for bodyless POST endpoints (caused 405s once).
+- A stale server on :5731 keeps stealing the port between turns — kill all `promptographer.py` processes before testing.
+- Active LLM host is **PolyStrata 0.1.66** (Python, llama.cpp-style API) at 10.0.0.35:8080; gemma-4-26b-a4b thinks by default. Per-request `reasoning_effort: "none"` and `chat_template_kwargs: {"enable_thinking": false}` both suppress it (verified). The "Unsloth" connection (10.0.0.35:8888) was unreachable during testing.
+- gemma-4 without a system prompt answers in agent-style JSON with a `thought` field — always send REFINE_SYSTEM.
+
+## Immediate Next Actions
+1. Optional: persist versions, streaming responses, error retry.
