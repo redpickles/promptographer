@@ -118,7 +118,7 @@
     font-size: 10px; font-weight: 700; line-height: 15px; text-align: center;
   }
   .log-pop {
-    position: absolute; top: calc(100% + 6px); right: 44px; z-index: 5;
+    position: absolute; top: calc(100% + 6px); right: 88px; z-index: 5;
     min-width: 220px; max-width: 340px; background: var(--panel);
     border: 1px solid var(--line); border-radius: 10px; padding: 8px;
     box-shadow: 0 12px 30px rgba(0,0,0,0.45);
@@ -266,6 +266,19 @@
   .test-status.idle { color: var(--muted); }
   .readout { font-size: 13px; color: var(--muted); margin-top: 10px; }
   .readout b { color: var(--accent); font-weight: 600; }
+
+  /* ---------- Library modal ---------- */
+  .lib-modal { width: 90vw; height: 90vh; max-height: 90vh; }
+  .lib-list { display: flex; flex-direction: column; gap: 10px; }
+  .lib-row { background: var(--panel-2); border: 1px solid var(--line); border-radius: 10px; padding: 12px 14px; }
+  .lib-row .lib-prompt {
+    font-size: 13.5px; line-height: 1.5; color: var(--text);
+    display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden;
+  }
+  .lib-meta { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; margin-top: 8px; }
+  .lib-style { background: var(--accent-soft); color: var(--accent); border-radius: 6px; padding: 2px 8px; font-size: 11px; letter-spacing: 0.6px; }
+  .lib-tag { border: 1px solid var(--line); color: var(--muted); border-radius: 6px; padding: 2px 7px; font-size: 11px; }
+  .lib-date { margin-left: auto; color: var(--faint); font-size: 11px; }
   .modal-close { float: right; background: none; border: none; color: var(--muted); font-size: 20px; cursor: pointer; padding: 2px 6px; }
   .modal-close:hover { color: var(--text); }
 
@@ -284,6 +297,7 @@
     <div class="header-right">
       <span class="status-dot" id="status-dot">not connected</span>
       <button class="new-btn" id="new-btn" title="Wipe the session — start fresh and blank">New</button>
+      <button class="new-btn" id="library-btn" title="Library — saved prompts">Library</button>
       <button class="gear" id="gear" title="Settings — LLM Connection">&#9881;</button>
       <span class="version">v{{ version }}</span>
     </div>
@@ -294,6 +308,12 @@
       <div class="chat-head">
         <span class="name">Prompt</span>
         <button class="log-btn" id="log-btn" title="Models that shaped this prompt">i<span class="log-count" id="log-count" hidden></span></button>
+        <button class="copy-btn" id="save-lib" title="Save this prompt to the library" disabled>
+          <svg width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true">
+            <path d="M8 1.5v7.5m0 0L5.2 6M8 9l2.8-3"/>
+            <path d="M2 11.5v2a1 1 0 0 0 1 1h10a1 1 0 0 0 1-1v-2"/>
+          </svg>
+        </button>
         <div class="log-pop" id="log-pop" hidden></div>
         <button class="copy-btn" id="copy-prompt" title="Copy the prompt to clipboard" disabled>
           <svg width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true">
@@ -379,6 +399,16 @@
     </div>
   </div>
 
+  <!-- Library modal -->
+  <div class="overlay" id="lib-overlay">
+    <div class="modal lib-modal">
+      <button class="modal-close" id="close-library" title="Close">&times;</button>
+      <h2>Library</h2>
+      <div class="sub">Saved prompts — newest first, with their style and auto tags.</div>
+      <div class="lib-list" id="lib-list"></div>
+    </div>
+  </div>
+
 <script>
   const $ = (id) => document.getElementById(id);
   const live = $("live-input"), promptBox = $("prompt-box"), aiView = $("ai-view");
@@ -386,7 +416,7 @@
   const statusDot = $("status-dot");
   const logBtn = $("log-btn"), logPop = $("log-pop"), logCount = $("log-count");
   const chevron = $("chevron"), sendBtn = $("send"), prevBtn = $("prev"), nextBtn = $("next"), regenBtn = $("regen"), countEl = $("count");
-  const copyPromptBtn = $("copy-prompt"), copyAiBtn = $("copy-ai");
+  const copyPromptBtn = $("copy-prompt"), copyAiBtn = $("copy-ai"), saveLibBtn = $("save-lib");
   let busy = false;
   let mode = "generate";
   let ver = { prompt: null, index: -1, total: 0, models: [] };
@@ -422,8 +452,12 @@
   function liveText() { return live.textContent.replace(/\u00a0/g, " ").trim(); }
   function boxText() { return promptBox.textContent.replace(/\u00a0/g, " ").trim(); }
 
-  // ---- copy to clipboard ----
-  function updateCopyState() { copyPromptBtn.disabled = !boxText(); }
+  // ---- copy to clipboard + library save ----
+  function updateBoxBtns() {
+    const empty = !boxText();
+    copyPromptBtn.disabled = empty;
+    saveLibBtn.disabled = empty;
+  }
   function flashCopied(btn) {
     btn.classList.add("done");
     clearTimeout(btn._t);
@@ -440,6 +474,78 @@
   }
   copyPromptBtn.onclick = () => { const t = boxText(); if (t) copyText(t, copyPromptBtn); };
   copyAiBtn.onclick = () => { if (ver.prompt) copyText(ver.prompt, copyAiBtn); };
+
+  saveLibBtn.onclick = async () => {
+    const t = boxText();
+    if (!t) return;
+    saveLibBtn.disabled = true;  // the model takes a moment to tag
+    clearTimeout(saveLibBtn._hint);
+    hintText.textContent = "Asking the model for tags…";
+    hintText.hidden = false; typeWrap.hidden = true;
+    try {
+      await api("/api/library/save", { prompt: t, style: typeSelect.value });
+      flashCopied(saveLibBtn);
+      hintText.textContent = "Saved to the library — open Library above.";
+      saveLibBtn._hint = setTimeout(applyModeDisplay, 2200);
+    } catch (err) {
+      alert(err.message);
+      applyModeDisplay();
+    } finally {
+      updateBoxBtns();
+    }
+  };
+
+  // ---- library modal ----
+  const libOverlay = $("lib-overlay"), libList = $("lib-list");
+  function renderLibrary(items) {
+    libList.innerHTML = "";
+    if (!items.length) {
+      const p = document.createElement("div");
+      p.className = "empty-list";
+      p.textContent = "Nothing saved yet — use the save icon beside the i icon.";
+      libList.appendChild(p);
+      return;
+    }
+    for (const it of items) {
+      const row = document.createElement("div");
+      row.className = "lib-row";
+      const body = document.createElement("div");
+      body.className = "lib-prompt";
+      body.textContent = it.prompt;
+      row.appendChild(body);
+      const meta = document.createElement("div");
+      meta.className = "lib-meta";
+      const style = document.createElement("span");
+      style.className = "lib-style";
+      style.textContent = it.style;
+      meta.appendChild(style);
+      for (const tag of it.tags || []) {
+        const t = document.createElement("span");
+        t.className = "lib-tag";
+        t.textContent = tag;
+        meta.appendChild(t);
+      }
+      const date = document.createElement("span");
+      date.className = "lib-date";
+      date.textContent = (it.created_at || "").slice(0, 10);
+      meta.appendChild(date);
+      row.appendChild(meta);
+      libList.appendChild(row);
+    }
+  }
+  $("library-btn").onclick = async () => {
+    libOverlay.classList.add("open");
+    try { renderLibrary((await api("/api/library")).items || []); }
+    catch (err) {
+      libList.innerHTML = "";
+      const p = document.createElement("div");
+      p.className = "empty-list";
+      p.textContent = err.message;
+      libList.appendChild(p);
+    }
+  };
+  $("close-library").onclick = () => libOverlay.classList.remove("open");
+  libOverlay.addEventListener("click", (e) => { if (e.target === libOverlay) libOverlay.classList.remove("open"); });
 
   // ---- input modes: Generate (flesh out rough words, with a Type dropdown) vs Edit ----
   const HINTS = {
@@ -555,7 +661,7 @@
     clearTimeout(saveTimer);
     saveTimer = setTimeout(() => api("/api/session/save", { prompt: boxText() }).catch(() => {}), 900);
   }
-  promptBox.addEventListener("input", () => { updateCopyState(); queueBoxSave(); });
+  promptBox.addEventListener("input", () => { updateBoxBtns(); queueBoxSave(); });
 
   nextBtn.onclick = async () => {
     if (busy || nextBtn.disabled) return;
@@ -581,7 +687,7 @@
     if (!ver.prompt) return;
     promptBox.textContent = ver.prompt;
     queueBoxSave();  // textContent set programmatically doesn't fire "input"
-    updateCopyState();
+    updateBoxBtns();
     live.textContent = "";
     updateSend();
     // transient confirmation: swap the Type dropdown for a hint, then restore
@@ -689,7 +795,7 @@
       promptBox.textContent = "";
       live.textContent = "";
       updateSend();
-      updateCopyState();
+      updateBoxBtns();
       renderVersion();
       live.focus();
     } catch (err) {
@@ -707,7 +813,7 @@
       // restore the autosaved session (autoload happens server-side at startup)
       if (state.session) { ver = state.session; renderVersion(); }
       if (state.savedPrompt) promptBox.textContent = state.savedPrompt;
-      updateCopyState();
+      updateBoxBtns();
       if (!state.connections || !state.connections.length) overlay.classList.add("open");
     })
     .catch(() => {});

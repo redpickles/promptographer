@@ -32,7 +32,7 @@ PLUGIN_DIR = Path(__file__).resolve().parent / "plugins" / "llm-connection-manag
 sys.path.insert(0, str(PLUGIN_DIR))
 from llm_connection_manager import LlmConnectionManager, chat_url  # noqa: E402
 
-VERSION = "0.2.2.4"
+VERSION = "0.2.3.1"
 HOST = "127.0.0.1"
 PORT = 5731
 CONFIG_PATH = Path(__file__).resolve().parent / "config.json"
@@ -88,7 +88,7 @@ _last_box = ""          # latest prompt-box text from the client (for autosave)
 _lock = threading.Lock()
 
 
-# ---- Session persistence (SQLite; Library of saved prompts comes later) ----
+# ---- Session + Library persistence (SQLite) ---------------------------------
 def _db() -> sqlite3.Connection:
     conn = sqlite3.connect(DB_PATH)
     conn.execute(
@@ -96,7 +96,61 @@ def _db() -> sqlite3.Connection:
         "id INTEGER PRIMARY KEY AUTOINCREMENT, "
         "created_at TEXT NOT NULL, updated_at TEXT NOT NULL, data TEXT NOT NULL)"
     )
+    conn.execute(
+        "CREATE TABLE IF NOT EXISTS library ("
+        "id INTEGER PRIMARY KEY AUTOINCREMENT, "
+        "created_at TEXT NOT NULL, prompt TEXT NOT NULL, "
+        "style TEXT NOT NULL, tags TEXT NOT NULL)"
+    )
     return conn
+
+
+STOP_TAGS = {
+    "the","and","with","for","that","this","from","into","have","are","was","were","its","out",
+    "all","one","you","your","when","then","than","also","just","like","make","very","some",
+    "what","will","about","over","onto","their","there","where","which","while","would","could",
+    "should","must","shall","being","been","being","them","they","he","she","his","her","him",
+}
+
+
+def _auto_tags(text: str, cap: int = 6) -> list:
+    """Automatic tags: first distinct content words of the prompt (stopwords dropped)."""
+    tags = []
+    for w in re.findall(r"[a-z0-9]{3,}", text.lower()):
+        if w in STOP_TAGS or w in tags:
+            continue
+        tags.append(w)
+        if len(tags) >= cap:
+            break
+    return tags
+
+
+def _type_label(type_id: str) -> str:
+    for t in _load_types():
+        if t.get("id") == type_id:
+            return str(t["label"])
+    return type_id
+
+
+TAG_SYSTEM = (
+    "You are promptographer's tagging assistant. Given one prompt, reply with "
+    "ONLY its tags: 3 to 6 short lowercase tags, comma-separated, covering the "
+    "subject, mood and the details that matter for the prompt's purpose. No "
+    "preamble, no quotes, no markdown, no numbering."
+)
+
+
+def _llm_tags(prompt: str) -> list | None:
+    """Tags from the active model; None when the call fails (caller falls back)."""
+    text, err = complete([
+        {"role": "system", "content": TAG_SYSTEM},
+        {"role": "user", "content": prompt},
+    ])
+    if err or not text:
+        return None
+    tags = [t.strip().lower() for t in re.split(r"[,;\n]", text) if t.strip()]
+    tags = [t for t in tags if 2 <= len(t) <= 30][:6]
+    return tags or None
 
 
 def _autosave(prompt_box: str | None = None):
@@ -356,6 +410,41 @@ def session_save():
     p = request.get_json(silent=True) or {}
     _autosave(str(p.get("prompt", "")))
     return jsonify({"ok": True})
+
+
+# ---- Library: saved prompts with style + auto tags ---------------------------
+@app.post("/api/library/save")
+def library_save():
+    p = request.get_json(silent=True) or {}
+    prompt = str(p.get("prompt", "")).strip()
+    if not prompt:
+        return jsonify({"error": "Nothing to save — the prompt box is empty."}), 400
+    style = _type_label(str(p.get("style", "")).strip())
+    tags = _llm_tags(prompt) or _auto_tags(prompt)  # LLM tags, heuristic fallback
+    now = datetime.now(timezone.utc).isoformat()
+    try:
+        with _db() as conn:
+            conn.execute(
+                "INSERT INTO library (created_at, prompt, style, tags) VALUES (?, ?, ?, ?)",
+                (now, prompt, style, json.dumps(tags)),
+            )
+    except Exception as e:
+        return jsonify({"error": f"Save failed: {e}"}), 500
+    return jsonify({"ok": True, "tags": tags})
+
+
+@app.get("/api/library")
+def library_list():
+    try:
+        with _db() as conn:
+            rows = conn.execute(
+                "SELECT id, created_at, prompt, style, tags FROM library ORDER BY id DESC"
+            ).fetchall()
+    except Exception as e:
+        return jsonify({"error": str(e)}), 500
+    items = [{"id": r[0], "created_at": r[1], "prompt": r[2], "style": r[3],
+              "tags": json.loads(r[4])} for r in rows]
+    return jsonify({"items": items})
 
 
 @app.post("/api/versions/next")

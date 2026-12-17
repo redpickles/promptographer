@@ -12,7 +12,7 @@ LLM connectivity via the `llm-connection-manager-python` plugin (Settings modal)
 - **Data Flow:** Browser → `/api/refine` (Generate) / `/api/edit` (Edit) → `complete()` → OpenAI-compatible `/chat/completions` of the plugin's active connection; Settings modal → `/api/connections/*` → plugin public API
 
 ## Status & Constraints
-- **Current Status:** Working v0.2.2.4, verified live against PolyStrata (gemma-4-26b-a4b): refine + edit cycle produces clean, revised prompts.
+- **Current Status:** Working v0.2.3.1, verified live against PolyStrata (gemma-4-26b-a4b): refine + edit cycle produces clean, revised prompts.
 - **Known Blockers / Constraints:** None.
 
 ## Decisions & Gotchas
@@ -26,10 +26,12 @@ LLM connectivity via the `llm-connection-manager-python` plugin (Settings modal)
 - Plugin semantics preserved: key masking first3…last2, blank-name rejection, "server listed no models" status.
 
 ## Latest Session Delta
+- v0.2.3.1: library tags are LLM-generated (`TAG_SYSTEM` + `complete()`, comma-split, capped at 6) with `_auto_tags` keyword heuristic as fallback when the call fails; save button shows "Asking the model for tags…" while waiting.
+- v0.2.3.0: Library. `library` table (created_at/prompt/style/tags) in the same db. Save icon beside the prompt's "i" saves the current prompt box with the selected Style label + auto tags (first 6 distinct content words, stopwords dropped). Header **Library** button opens a modal listing saved prompts newest-first (prompt, style chip, tag chips, date). Endpoints: `/api/library/save`, `/api/library`.
 - v0.2.2.4: bottom-bar label "Type:" renamed to "Style:". Header bars equalized (34px buttons, centered) in v0.2.2.3 follow-up.
 - v0.2.2.3: SQLite store moved into `data/` (`DB_PATH` + auto `mkdir`). Copy-to-clipboard buttons added: beside the prompt's "i" icon (copies the prompt box) and right-aligned in the AI header (copies the shown AI version); both flash green on success, disabled state tracks box text / current version. Verified in-browser (clicks, disabled toggling, no console errors).
 - v0.2.2.2: AI-pane nav is now ‹ prev / › next / **+** fresh take. › steps *forward* through history via new `/api/versions/forward` (mirror of prev; disabled at the newest); the old regenerate behaviour moved to the **+** button (`/api/versions/next`, unchanged server-side). Loop-error message now says "press +".
-- v0.2.2.0: session persistence. `data/promptographer.db` (SQLite, sessions table: created_at/updated_at/data JSON). `_autosave()` upserts the newest row after every change (refine/edit/next/prev + client debounced `/api/session/save` on prompt-box edits, 900 ms); `_autoload()` restores the latest row into memory at import; `/api/state` carries `session` + `savedPrompt` so the UI boots restored. New button wipes memory + newest DB row. Future: expand into a Library of saved prompts (schema already allows many rows; autosave currently always targets the newest).
+- v0.2.2.0: session persistence. `data/promptographer.db` (SQLite, sessions table: created_at/updated_at/data JSON). `_autosave()` upserts the newest row after every change (refine/edit/next/prev + client debounced `/api/session/save` on prompt-box edits, 900 ms); `_autoload()` restores the latest row into memory at import; `/api/state` carries `session` + `savedPrompt` so the UI boots restored. New button wipes memory + newest DB row. Library of saved prompts arrived in v0.2.3.0 as its own table.
 - v0.2.1.3: "New" button beside the gear — `/api/session/new` wipes versions/model log/index under the lock; frontend confirms, then clears prompt box, live input, versions and log (AI view back to "Standing by."). Ignored while busy.
 - v0.2.2.1: Edit mode no longer shows a hint text (the "Describe the change…" line is gone; the input placeholder is the only guide). The chevron's "Copied…" flash is unchanged.
 - v0.2.1.2: prompt types. The generate-mode hint text is replaced by a "Type:" dropdown (Image / Video / Music generation, Vibe coding app, Story idea) fed from `config.json` via `/api/state`. The selected type's `guidance` is appended to REFINE_SYSTEM so the AI writes wording suited to that purpose; the type is stored per version and reused on › fresh takes. The chevron's "Copied…" message flashes for 2.5 s then restores the dropdown.
