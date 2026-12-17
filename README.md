@@ -35,7 +35,8 @@ typeface for a refined, high-design feel.
   brightness as the accent, different hue per style); clicking a
   card's prompt text expands/collapses the full text; each card has a
   bottom-right bar with Edit (sends the prompt to the editor, saving updates the
-  entry), Duplicate (loads a copy — saving adds a new entry) and Delete (trash) icons
+  entry), Duplicate (loads a copy — saving adds a new entry) and Delete (trash) icons,
+  and a 1–5 star rating on the bar's left edge (click a star to rate; stored per entry)
 - **Reasoning off, capped replies**: refine requests ask the server to skip
   chain-of-thought (`reasoning_effort: "none"`), cap the reply length and set a
   repetition penalty; a reply that still degenerates into loops is retried once

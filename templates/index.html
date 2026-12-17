@@ -282,7 +282,14 @@
     display: block; -webkit-line-clamp: none; overflow: visible;
     white-space: pre-wrap;
   }
-  .lib-bar { display: flex; gap: 6px; justify-content: flex-end; margin-top: 10px; }
+  .lib-bar { display: flex; gap: 6px; align-items: center; justify-content: flex-end; margin-top: 10px; }
+  .lib-stars { margin-right: auto; display: inline-flex; gap: 3px; }
+  .lib-star {
+    background: none; border: none; color: var(--faint); font-size: 15px;
+    line-height: 1; padding: 0 1px; cursor: pointer; transition: color .15s;
+  }
+  .lib-star:hover { color: var(--accent); }
+  .lib-star.on { color: var(--accent); }
   .lib-btn {
     background: transparent; border: 1px solid var(--line); color: var(--muted);
     width: 26px; height: 26px; border-radius: 7px; cursor: pointer;
@@ -601,6 +608,23 @@
       bar.appendChild(editBtn);
       bar.appendChild(dupBtn);
       bar.appendChild(delBtn);
+      const stars = document.createElement("span");
+      stars.className = "lib-stars";
+      for (let n = 1; n <= 5; n++) {
+        const s = document.createElement("button");
+        s.className = "lib-star" + (n <= (it.rating || 0) ? " on" : "");
+        s.textContent = "★";
+        s.title = n <= (it.rating || 0) ? "Set rating" : `Rate ${n} star${n > 1 ? "s" : ""}`;
+        s.onclick = async () => {
+          const val = n === (it.rating || 0) ? 0 : n;  // clicking the current rating clears it
+          try { await api("/api/library/rate", { id: it.id, rating: val }); }
+          catch (err) { alert(err.message); return; }
+          it.rating = val;
+          renderLibRows();
+        };
+        stars.appendChild(s);
+      }
+      bar.prepend(stars);
       const body = document.createElement("div");
       body.className = "lib-prompt";
       body.textContent = it.prompt;
