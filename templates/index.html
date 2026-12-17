@@ -266,6 +266,22 @@
   /* ---------- Library modal ---------- */
   .lib-modal { width: 90vw; height: 90vh; max-height: 90vh; }
   .lib-modal h2 { margin-bottom: 8px; }
+  .lib-filter { display: flex; gap: 8px; align-items: center; margin-bottom: 14px; }
+  .lib-filter input[type="text"] { flex: 1; min-width: 0; }
+  .lib-filter select {
+    background: var(--panel); border: 1px solid var(--line);
+    border-radius: var(--radius); color: var(--text); font-size: 13.5px;
+    padding: 10px 10px; cursor: pointer; outline: none;
+    transition: border-color .2s, box-shadow .2s;
+  }
+  .lib-filter select:hover { border-color: var(--muted); }
+  .lib-filter select:focus { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
+  .lib-filter select:disabled { opacity: .5; cursor: default; }
+  .lib-filter-label { color: var(--muted); font-size: 12px; letter-spacing: 0.4px; }
+  .lib-filter-stars { display: inline-flex; gap: 3px; }
+  .lib-filter .lib-star { font-size: 16px; }
+  .lib-star:disabled { opacity: .45; cursor: default; }
+  .lib-star:disabled:hover { color: var(--faint); }
   .lib-list {
     display: grid; gap: 10px;
     grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
@@ -428,7 +444,21 @@
     <div class="modal lib-modal">
       <button class="modal-close" id="close-library" title="Close">&times;</button>
       <h2>Library</h2>
-      <input type="text" id="lib-search" autocomplete="off" placeholder="Search prompts, styles, tags…" style="margin-bottom:14px;">
+      <div class="lib-filter">
+        <input type="text" id="lib-search" autocomplete="off" placeholder="Search prompts, styles, tags…">
+        <span class="lib-filter-label">Filter:</span>
+        <select id="lib-filter-op" title="How the star threshold compares" disabled>
+          <option value="=">=</option>
+          <option value=">=" selected>&ge;</option>
+          <option value="<=">&le;</option>
+        </select>
+        <span class="lib-filter-stars" id="lib-filter-stars" title="Click a star to narrow by rating — click it again to clear"></span>
+        <select id="lib-filter-state" title="Any = no rating filter; Rated = has a rating; Unrated = no stars yet">
+          <option value="any" selected>Any</option>
+          <option value="rated">Rated</option>
+          <option value="unrated">Unrated</option>
+        </select>
+      </div>
       <div class="lib-list" id="lib-list"></div>
     </div>
   </div>
@@ -521,6 +551,8 @@
 
   // ---- library modal ----
   const libOverlay = $("lib-overlay"), libList = $("lib-list"), libSearch = $("lib-search");
+  const libFilterOp = $("lib-filter-op"), libFilterState = $("lib-filter-state"), libFilterStars = $("lib-filter-stars");
+  let libStarSel = 0;  // star threshold for the rating filter (0 = not narrowed)
   let libItems = [];
   let libEditId = null;  // library row currently being edited (save replaces it)
   let typeColors = {};   // style label -> hex color from config.json
@@ -535,18 +567,29 @@
   }
   function renderLibRows() {
     const q = libSearch.value.trim().toLowerCase();
-    const items = q
+    let items = q
       ? libItems.filter((it) =>
           it.prompt.toLowerCase().includes(q) ||
           it.style.toLowerCase().includes(q) ||
           (it.tags || []).some((t) => t.toLowerCase().includes(q)))
       : libItems;
+    const state = libFilterState.value;
+    if (state === "unrated") items = items.filter((it) => !(it.rating > 0));
+    else if (state === "rated") {
+      items = items.filter((it) => (it.rating || 0) > 0);
+      if (libStarSel > 0) {
+        const op = libFilterOp.value;
+        if (op === ">=") items = items.filter((it) => it.rating >= libStarSel);
+        else if (op === "<=") items = items.filter((it) => it.rating <= libStarSel);
+        else items = items.filter((it) => it.rating === libStarSel);
+      }
+    }
     libList.innerHTML = "";
     if (!items.length) {
       const p = document.createElement("div");
       p.className = "empty-list";
-      p.textContent = q
-        ? "Nothing matches — try another word."
+      p.textContent = (q || state !== "any")
+        ? "Nothing matches — try another word or rating."
         : "Nothing saved yet — use the save icon beside the i icon.";
       libList.appendChild(p);
       return;
@@ -655,9 +698,33 @@
     }
   }
   libSearch.addEventListener("input", renderLibRows);
+  libFilterOp.addEventListener("change", renderLibRows);
+  libFilterState.addEventListener("change", syncFilterControls);
+  function renderFilterStars() {
+    libFilterStars.innerHTML = "";
+    for (let n = 1; n <= 5; n++) {
+      const s = document.createElement("button");
+      s.className = "lib-star" + (n <= libStarSel ? " on" : "");
+      s.textContent = "★";
+      s.title = n === libStarSel ? "Clear the star threshold" : `Threshold: ${n} star${n > 1 ? "s" : ""}`;
+      s.onclick = () => { libStarSel = (n === libStarSel) ? 0 : n; syncFilterControls(); };
+      libFilterStars.appendChild(s);
+    }
+  }
+  function syncFilterControls() {
+    const rated = libFilterState.value === "rated";
+    libFilterOp.disabled = !rated;
+    renderFilterStars();
+    for (const s of libFilterStars.children) s.disabled = !rated;  // stars only narrow "Rated"
+    renderLibRows();  // state change must re-apply the filter, not just toggle controls
+  }
   $("library-btn").onclick = async () => {
     libOverlay.classList.add("open");
     libSearch.value = "";
+    libFilterState.value = "any";
+    libFilterOp.value = ">=";
+    libStarSel = 0;
+    syncFilterControls();
     try { renderLibrary((await api("/api/library")).items || []); }
     catch (err) {
       libItems = [];
