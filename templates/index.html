@@ -103,13 +103,22 @@
     transition: color .15s, border-color .15s;
   }
   .log-btn:hover, .log-btn.open { color: var(--accent); border-color: var(--accent); }
+  .copy-btn {
+    align-self: center; background: transparent; border: 1px solid var(--line); color: var(--muted);
+    width: 34px; height: 34px; border-radius: 8px; cursor: pointer;
+    display: inline-flex; align-items: center; justify-content: center;
+    transition: color .15s, border-color .15s;
+  }
+  .copy-btn:hover:not(:disabled) { color: var(--accent); border-color: var(--accent); }
+  .copy-btn:disabled { opacity: 0.35; cursor: default; }
+  .copy-btn.done { color: var(--ok); border-color: var(--ok); }
   .log-btn .log-count {
     position: absolute; top: -6px; right: -6px; min-width: 15px; height: 15px;
     padding: 0 3px; border-radius: 8px; background: var(--accent); color: #14100a;
     font-size: 10px; font-weight: 700; line-height: 15px; text-align: center;
   }
   .log-pop {
-    position: absolute; top: calc(100% + 6px); right: 0; z-index: 5;
+    position: absolute; top: calc(100% + 6px); right: 44px; z-index: 5;
     min-width: 220px; max-width: 340px; background: var(--panel);
     border: 1px solid var(--line); border-radius: 10px; padding: 8px;
     box-shadow: 0 12px 30px rgba(0,0,0,0.45);
@@ -286,6 +295,12 @@
         <span class="name">Prompt</span>
         <button class="log-btn" id="log-btn" title="Models that shaped this prompt">i<span class="log-count" id="log-count" hidden></span></button>
         <div class="log-pop" id="log-pop" hidden></div>
+        <button class="copy-btn" id="copy-prompt" title="Copy the prompt to clipboard" disabled>
+          <svg width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true">
+            <rect x="5.5" y="1.5" width="9" height="9" rx="2"/>
+            <rect x="1.5" y="5.5" width="9" height="9" rx="2"/>
+          </svg>
+        </button>
       </div>
       <div class="prompt-box" id="prompt-box" contenteditable="true" spellcheck="false"
            data-placeholder="The prompt lives here — press ❮ to copy the AI's version."></div>
@@ -317,6 +332,13 @@
           <span class="count" id="count"></span>
           <button id="next" title="Next version" disabled>&#8250;</button>
           <button id="regen" title="Generate another version" disabled>+</button>
+        </span>
+        <button id="copy-ai" class="copy-btn" style="width:28px; height:28px; margin-left:auto;" title="Copy the AI's version to clipboard" disabled>
+          <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true">
+            <rect x="5.5" y="1.5" width="9" height="9" rx="2"/>
+            <rect x="1.5" y="5.5" width="9" height="9" rx="2"/>
+          </svg>
+        </button>
         </span>
       </div>
       <div class="ai-view" id="ai-view"><span class="placeholder">Standing by.</span></div>
@@ -364,6 +386,7 @@
   const statusDot = $("status-dot");
   const logBtn = $("log-btn"), logPop = $("log-pop"), logCount = $("log-count");
   const chevron = $("chevron"), sendBtn = $("send"), prevBtn = $("prev"), nextBtn = $("next"), regenBtn = $("regen"), countEl = $("count");
+  const copyPromptBtn = $("copy-prompt"), copyAiBtn = $("copy-ai");
   let busy = false;
   let mode = "generate";
   let ver = { prompt: null, index: -1, total: 0, models: [] };
@@ -398,6 +421,25 @@
   function esc(s) { const d = document.createElement("div"); d.textContent = s; return d.innerHTML; }
   function liveText() { return live.textContent.replace(/\u00a0/g, " ").trim(); }
   function boxText() { return promptBox.textContent.replace(/\u00a0/g, " ").trim(); }
+
+  // ---- copy to clipboard ----
+  function updateCopyState() { copyPromptBtn.disabled = !boxText(); }
+  function flashCopied(btn) {
+    btn.classList.add("done");
+    clearTimeout(btn._t);
+    btn._t = setTimeout(() => btn.classList.remove("done"), 1200);
+  }
+  async function copyText(text, btn) {
+    try { await navigator.clipboard.writeText(text); }
+    catch {
+      const ta = document.createElement("textarea");
+      ta.value = text; document.body.appendChild(ta); ta.select();
+      document.execCommand("copy"); ta.remove();
+    }
+    flashCopied(btn);
+  }
+  copyPromptBtn.onclick = () => { const t = boxText(); if (t) copyText(t, copyPromptBtn); };
+  copyAiBtn.onclick = () => { if (ver.prompt) copyText(ver.prompt, copyAiBtn); };
 
   // ---- input modes: Generate (flesh out rough words, with a Type dropdown) vs Edit ----
   const HINTS = {
@@ -452,6 +494,7 @@
 
   function renderVersion() {
     chevron.disabled = !ver.prompt;
+    copyAiBtn.disabled = !ver.prompt;
     updateSend();
     prevBtn.disabled = busy || ver.index <= 0;
     nextBtn.disabled = busy || !ver.prompt || ver.index >= ver.total - 1;
@@ -512,7 +555,7 @@
     clearTimeout(saveTimer);
     saveTimer = setTimeout(() => api("/api/session/save", { prompt: boxText() }).catch(() => {}), 900);
   }
-  promptBox.addEventListener("input", queueBoxSave);
+  promptBox.addEventListener("input", () => { updateCopyState(); queueBoxSave(); });
 
   nextBtn.onclick = async () => {
     if (busy || nextBtn.disabled) return;
@@ -538,6 +581,7 @@
     if (!ver.prompt) return;
     promptBox.textContent = ver.prompt;
     queueBoxSave();  // textContent set programmatically doesn't fire "input"
+    updateCopyState();
     live.textContent = "";
     updateSend();
     // transient confirmation: swap the Type dropdown for a hint, then restore
@@ -645,6 +689,7 @@
       promptBox.textContent = "";
       live.textContent = "";
       updateSend();
+      updateCopyState();
       renderVersion();
       live.focus();
     } catch (err) {
@@ -662,6 +707,7 @@
       // restore the autosaved session (autoload happens server-side at startup)
       if (state.session) { ver = state.session; renderVersion(); }
       if (state.savedPrompt) promptBox.textContent = state.savedPrompt;
+      updateCopyState();
       if (!state.connections || !state.connections.length) overlay.classList.add("open");
     })
     .catch(() => {});

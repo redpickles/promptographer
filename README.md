@@ -22,6 +22,9 @@ typeface for a refined, high-design feel.
 - **Model log**: the icon at the top right of the prompt box lists every model
   that has shaped the prompt (each refine appends its model; duplicates are not
   repeated)
+- **Copy buttons**: beside the prompt's **i** icon, one copies the prompt box to
+  the clipboard; the AI pane's copy icon sits at its right edge and copies the
+  shown AI version — both flash green on success
 - **Reasoning off, capped replies**: refine requests ask the server to skip
   chain-of-thought (`reasoning_effort: "none"`), cap the reply length and set a
   repetition penalty; a reply that still degenerates into loops is retried once
