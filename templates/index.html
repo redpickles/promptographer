@@ -314,6 +314,7 @@
     transition: color .15s, border-color .15s;
   }
   .lib-btn:hover { color: var(--accent); border-color: var(--accent); }
+  .lib-btn.pinned { color: var(--accent); border-color: var(--accent); }
   .lib-btn.danger:hover { color: var(--danger); border-color: var(--danger); }
   .lib-meta { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; margin-top: auto; padding-top: 8px; }
   .lib-style { background: var(--accent-soft); color: var(--accent); border-radius: 6px; padding: 2px 8px; font-size: 11px; letter-spacing: 0.6px; }
@@ -602,6 +603,20 @@
       row.className = "lib-row";
       const bar = document.createElement("div");
       bar.className = "lib-bar";
+      const pinBtn = document.createElement("button");
+      pinBtn.className = "lib-btn" + (it.pinned ? " pinned" : "");
+      pinBtn.title = it.pinned ? "Unpin — remove from the top" : "Pin — keep this prompt at the top";
+      pinBtn.innerHTML =
+        '<svg width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true">' +
+        '<circle cx="8" cy="5" r="3.5"' + (it.pinned ? ' fill="currentColor"' : "") + '/><path d="M8 8.5V14.5"/></svg>';
+      pinBtn.onclick = async () => {
+        const val = !it.pinned;
+        try { await api("/api/library/pin", { id: it.id, pinned: val }); }
+        catch (err) { alert(err.message); return; }
+        it.pinned = val;
+        libItems.sort((a, b) => (b.pinned ? 1 : 0) - (a.pinned ? 1 : 0));  // stable — id DESC kept within groups
+        renderLibRows();
+      };
       const editBtn = document.createElement("button");
       editBtn.className = "lib-btn";
       editBtn.title = "Edit — send this prompt to the editor";
@@ -651,6 +666,7 @@
         libItems = libItems.filter((x) => x.id !== it.id);
         renderLibRows();
       };
+      bar.appendChild(pinBtn);
       bar.appendChild(editBtn);
       bar.appendChild(dupBtn);
       bar.appendChild(delBtn);

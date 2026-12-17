@@ -32,7 +32,7 @@ PLUGIN_DIR = Path(__file__).resolve().parent / "plugins" / "llm-connection-manag
 sys.path.insert(0, str(PLUGIN_DIR))
 from llm_connection_manager import LlmConnectionManager, chat_url  # noqa: E402
 
-VERSION = "0.2.4.6"
+VERSION = "0.2.4.7"
 HOST = "127.0.0.1"
 PORT = 5731
 CONFIG_PATH = Path(__file__).resolve().parent / "config.json"
@@ -100,11 +100,14 @@ def _db() -> sqlite3.Connection:
         "CREATE TABLE IF NOT EXISTS library ("
         "id INTEGER PRIMARY KEY AUTOINCREMENT, "
         "created_at TEXT NOT NULL, prompt TEXT NOT NULL, "
-        "style TEXT NOT NULL, tags TEXT NOT NULL, rating INTEGER NOT NULL DEFAULT 0)"
+        "style TEXT NOT NULL, tags TEXT NOT NULL, rating INTEGER NOT NULL DEFAULT 0, "
+        "pinned INTEGER NOT NULL DEFAULT 0)"
     )
     cols = {r[1] for r in conn.execute("PRAGMA table_info(library)")}
     if "rating" not in cols:
         conn.execute("ALTER TABLE library ADD COLUMN rating INTEGER NOT NULL DEFAULT 0")
+    if "pinned" not in cols:
+        conn.execute("ALTER TABLE library ADD COLUMN pinned INTEGER NOT NULL DEFAULT 0")
     return conn
 
 
@@ -470,6 +473,22 @@ def library_rate():
     return jsonify({"ok": True, "rating": rating})
 
 
+@app.post("/api/library/pin")
+def library_pin():
+    p = request.get_json(silent=True) or {}
+    pinned = 1 if p.get("pinned") else 0
+    try:
+        with _db() as conn:
+            cur = conn.execute(
+                "UPDATE library SET pinned = ? WHERE id = ?", (pinned, p.get("id"))
+            )
+            if cur.rowcount == 0:
+                return jsonify({"error": "That library entry no longer exists."}), 404
+    except Exception as e:
+        return jsonify({"error": str(e)}), 500
+    return jsonify({"ok": True, "pinned": pinned})
+
+
 @app.post("/api/library/delete")
 def library_delete():
     p = request.get_json(silent=True) or {}
@@ -486,12 +505,13 @@ def library_list():
     try:
         with _db() as conn:
             rows = conn.execute(
-                "SELECT id, created_at, prompt, style, tags, rating FROM library ORDER BY id DESC"
+                "SELECT id, created_at, prompt, style, tags, rating, pinned FROM library "
+                "ORDER BY pinned DESC, id DESC"
             ).fetchall()
     except Exception as e:
         return jsonify({"error": str(e)}), 500
     items = [{"id": r[0], "created_at": r[1], "prompt": r[2], "style": r[3],
-              "tags": json.loads(r[4]), "rating": r[5]} for r in rows]
+              "tags": json.loads(r[4]), "rating": r[5], "pinned": r[6]} for r in rows]
     return jsonify({"items": items})
 
 
