@@ -91,7 +91,7 @@
   }
   .chat-head {
     padding: 12px 16px; border-bottom: 1px solid var(--line);
-    display: flex; align-items: baseline; gap: 10px; position: relative;
+    display: flex; align-items: center; gap: 10px; position: relative;
     font-size: 13px; letter-spacing: 1.2px; text-transform: uppercase; color: var(--muted);
   }
   .chat-head .name { color: var(--text); font-weight: 600; }
@@ -210,7 +210,7 @@
   .nav { display: inline-flex; gap: 6px; margin-left: 10px; }
   .nav button {
     background: transparent; border: 1px solid var(--line); color: var(--muted);
-    width: 28px; height: 28px; border-radius: 8px; cursor: pointer; font-size: 15px;
+    width: 34px; height: 34px; border-radius: 8px; cursor: pointer; font-size: 15px;
     transition: color .15s, border-color .15s;
   }
   .nav button:hover:not(:disabled) { color: var(--accent); border-color: var(--accent); }
@@ -333,8 +333,8 @@
           <button id="next" title="Next version" disabled>&#8250;</button>
           <button id="regen" title="Generate another version" disabled>+</button>
         </span>
-        <button id="copy-ai" class="copy-btn" style="width:28px; height:28px; margin-left:auto;" title="Copy the AI's version to clipboard" disabled>
-          <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true">
+        <button id="copy-ai" class="copy-btn" style="margin-left:auto;" title="Copy the AI's version to clipboard" disabled>
+          <svg width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true">
             <rect x="5.5" y="1.5" width="9" height="9" rx="2"/>
             <rect x="1.5" y="5.5" width="9" height="9" rx="2"/>
           </svg>
