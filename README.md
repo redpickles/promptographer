@@ -2,7 +2,9 @@
 
 A simple, sophisticated chat app with a dark, elegant interface. The logo
 uses the [Koh Santepheap](https://fonts.google.com/specimen/Koh+Santepheap)
-typeface for a refined, high-design feel.
+typeface for a refined, high-design feel; the UI text uses
+[Poppins](https://fonts.google.com/specimen/Poppins) (linked from Google
+Fonts, not bundled).
 
 ## Features
 - **Two input modes** (toggle in the bottom bar):

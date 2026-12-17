@@ -12,7 +12,7 @@ LLM connectivity via the `llm-connection-manager-python` plugin (Settings modal)
 - **Data Flow:** Browser → `/api/refine` (Generate) / `/api/edit` (Edit) → `complete()` → OpenAI-compatible `/chat/completions` of the plugin's active connection; Settings modal → `/api/connections/*` → plugin public API
 
 ## Status & Constraints
-- **Current Status:** Working v0.2.4.10, verified live against PolyStrata (gemma-4-26b-a4b): refine + edit cycle produces clean, revised prompts.
+- **Current Status:** Working v0.2.4.11, verified live against PolyStrata (gemma-4-26b-a4b): refine + edit cycle produces clean, revised prompts.
 - **Known Blockers / Constraints:** None.
 
 ## Decisions & Gotchas
@@ -26,6 +26,7 @@ LLM connectivity via the `llm-connection-manager-python` plugin (Settings modal)
 - Plugin semantics preserved: key masking first3…last2, blank-name rejection, "server listed no models" status.
 
 ## Latest Session Delta
+- v0.2.4.11: UI font is Poppins (Google Fonts link, weights 300/400/600, `display=swap`, not bundled) — body + the three text windows use `"Poppins", "Segoe UI", system-ui, …` (Segoe/Inter dropped from the stack). Koh Santepheap unchanged (logo, chevron, modal h2). Note: needs internet for the font; offline falls back to Segoe UI.
 - v0.2.4.10: all three text windows (prompt box, live input, AI view) at 16px (v0.2.4.9 had set 18px); family/weight unchanged (Segoe UI stack, 300).
 - v0.2.4.9: all three text windows (prompt box, live input, AI view) set to 18px (was 20/22/20); family/weight unchanged (Segoe UI stack, 300).
 - v0.2.4.8: prompt box, live input and AI view now use the UI sans-serif font (same family as the pane headings) instead of Koh Santepheap; size/weight (20–22px, 300) unchanged. Koh Santepheap remains on the logo + modal h2 + chevron.
