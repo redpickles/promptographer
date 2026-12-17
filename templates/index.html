@@ -280,6 +280,11 @@
   .lib-row .lib-prompt {
     font-size: 13.5px; line-height: 1.5; color: var(--text);
     display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden;
+    cursor: pointer;
+  }
+  .lib-row .lib-prompt.expanded {
+    display: block; -webkit-line-clamp: none; overflow: visible;
+    white-space: pre-wrap;
   }
   .lib-bar { display: flex; gap: 6px; justify-content: flex-end; margin-top: 10px; }
   .lib-btn {
@@ -517,6 +522,12 @@
   const libOverlay = $("lib-overlay"), libList = $("lib-list"), libSearch = $("lib-search");
   let libItems = [];
   let libEditId = null;  // library row currently being edited (save replaces it)
+  let typeColors = {};   // style label -> hex color from config.json
+
+  function hexToRgba(hex, a) {
+    const n = parseInt(hex.slice(1), 16);
+    return `rgba(${(n >> 16) & 255}, ${(n >> 8) & 255}, ${n & 255}, ${a})`;
+  }
   function renderLibrary(items) {
     libItems = items;
     renderLibRows();
@@ -562,6 +573,24 @@
         saveLibBtn._hint = setTimeout(applyModeDisplay, 2200);
         live.focus();
       };
+      const dupBtn = document.createElement("button");
+      dupBtn.className = "lib-btn";
+      dupBtn.title = "Duplicate — load as a new copy (saving adds a new entry)";
+      dupBtn.innerHTML =
+        '<svg width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true">' +
+        '<rect x="5.5" y="5.5" width="8" height="8" rx="1.5"/><path d="M10.5 3.5v-1a1.5 1.5 0 0 0-1.5-1.5H3a1.5 1.5 0 0 0-1.5 1.5V9A1.5 1.5 0 0 0 3 10.5h1"/></svg>';
+      dupBtn.onclick = () => {
+        libEditId = null;  // save will insert a fresh copy
+        promptBox.textContent = it.prompt;
+        queueBoxSave();  // programmatic set doesn't fire "input"
+        updateBoxBtns();
+        libOverlay.classList.remove("open");
+        clearTimeout(saveLibBtn._hint);
+        hintText.textContent = "Loaded — saving creates a new library copy.";
+        hintText.hidden = false; typeWrap.hidden = true;
+        saveLibBtn._hint = setTimeout(applyModeDisplay, 2200);
+        live.focus();
+      };
       const delBtn = document.createElement("button");
       delBtn.className = "lib-btn danger";
       delBtn.title = "Delete this saved prompt";
@@ -576,16 +605,21 @@
         renderLibRows();
       };
       bar.appendChild(editBtn);
+      bar.appendChild(dupBtn);
       bar.appendChild(delBtn);
       const body = document.createElement("div");
       body.className = "lib-prompt";
       body.textContent = it.prompt;
+      body.title = "Click to expand / collapse the full prompt";
+      body.onclick = () => body.classList.toggle("expanded");
       row.appendChild(body);
       const meta = document.createElement("div");
       meta.className = "lib-meta";
       const style = document.createElement("span");
       style.className = "lib-style";
       style.textContent = it.style;
+      const c = typeColors[it.style];
+      if (c) { style.style.color = c; style.style.background = hexToRgba(c, 0.14); }
       meta.appendChild(style);
       for (const tag of it.tags || []) {
         const t = document.createElement("span");
@@ -812,6 +846,8 @@
 
     // prompt types from config.json (id + label)
     const types = s.types || [];
+    typeColors = {};
+    for (const t of types) if (t.color) typeColors[t.label] = t.color;
     const keep = typeSelect.value;
     typeSelect.innerHTML = types.map((t) => '<option value="' + esc(t.id) + '">' + esc(t.label) + "</option>").join("");
     if (keep && types.some((t) => t.id === keep)) typeSelect.value = keep;

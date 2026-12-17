@@ -12,7 +12,7 @@ LLM connectivity via the `llm-connection-manager-python` plugin (Settings modal)
 - **Data Flow:** Browser → `/api/refine` (Generate) / `/api/edit` (Edit) → `complete()` → OpenAI-compatible `/chat/completions` of the plugin's active connection; Settings modal → `/api/connections/*` → plugin public API
 
 ## Status & Constraints
-- **Current Status:** Working v0.2.3.4, verified live against PolyStrata (gemma-4-26b-a4b): refine + edit cycle produces clean, revised prompts.
+- **Current Status:** Working v0.2.3.7, verified live against PolyStrata (gemma-4-26b-a4b): refine + edit cycle produces clean, revised prompts.
 - **Known Blockers / Constraints:** None.
 
 ## Decisions & Gotchas
@@ -26,6 +26,9 @@ LLM connectivity via the `llm-connection-manager-python` plugin (Settings modal)
 - Plugin semantics preserved: key masking first3…last2, blank-name rejection, "server listed no models" status.
 
 ## Latest Session Delta
+- v0.2.3.7: library style chips get per-style colors — each type in `config.json` carries a `color` hex (all same saturation/brightness as the accent `#c9a86a`, hues: image gold, video blue, music violet, vibe-coding green, story red); frontend maps label→color and tints text + 14%-alpha background; unknown styles keep the accent.
+- v0.2.3.6: library card prompt text is click-to-expand — clicking toggles the 3-line clamp off (full text, `white-space: pre-wrap`); clicking again collapses. Per-card independent toggle.
+- v0.2.3.5: library cards gained a Duplicate icon (between Edit and Delete) — loads the prompt into the editor with the edit link cleared, so saving inserts a new copy instead of updating the source row.
 - v0.2.3.4: saving while editing a library entry replaces that row instead of inserting a duplicate — the Edit icon records the source id, save sends it, server UPDATEs when present (**New** clears the link).
 - v0.2.3.3: Edit-mode revisions replace the current version in place (`_versions[i] = entry`, index unchanged) instead of appending; **+** fresh takes still append a new version.
 - v0.2.3.2: library cards gained a bottom-right bar with two icons — Edit (loads the saved prompt into the prompt box, closes the modal, autosaves) and Delete (confirm, then `/api/library/delete` removes the row).
