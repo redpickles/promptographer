@@ -26,7 +26,7 @@ LLM connectivity via the `llm-connection-manager-python` plugin (Settings modal)
 - Plugin semantics preserved: key masking first3…last2, blank-name rejection, "server listed no models" status.
 
 ## Latest Session Delta
-- v0.2.3.1: library tags are LLM-generated (`TAG_SYSTEM` + `complete()`, comma-split, capped at 6) with `_auto_tags` keyword heuristic as fallback when the call fails; save button shows "Asking the model for tags…" while waiting.
+- v0.2.3.1: library tags are LLM-generated (`TAG_SYSTEM` + `complete()`, comma-split, capped at 6) with `_auto_tags` keyword heuristic as fallback when the call fails; save button shows "Asking the model for tags…" while waiting. Modal is 90vw×90vh; cards in a responsive grid (`repeat(auto-fill, minmax(300px, 1fr))`); search bar filters prompt/style/tags client-side.
 - v0.2.3.0: Library. `library` table (created_at/prompt/style/tags) in the same db. Save icon beside the prompt's "i" saves the current prompt box with the selected Style label + auto tags (first 6 distinct content words, stopwords dropped). Header **Library** button opens a modal listing saved prompts newest-first (prompt, style chip, tag chips, date). Endpoints: `/api/library/save`, `/api/library`.
 - v0.2.2.4: bottom-bar label "Type:" renamed to "Style:". Header bars equalized (34px buttons, centered) in v0.2.2.3 follow-up.
 - v0.2.2.3: SQLite store moved into `data/` (`DB_PATH` + auto `mkdir`). Copy-to-clipboard buttons added: beside the prompt's "i" icon (copies the prompt box) and right-aligned in the AI header (copies the shown AI version); both flash green on success, disabled state tracks box text / current version. Verified in-browser (clicks, disabled toggling, no console errors).

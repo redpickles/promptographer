@@ -269,13 +269,19 @@
 
   /* ---------- Library modal ---------- */
   .lib-modal { width: 90vw; height: 90vh; max-height: 90vh; }
-  .lib-list { display: flex; flex-direction: column; gap: 10px; }
-  .lib-row { background: var(--panel-2); border: 1px solid var(--line); border-radius: 10px; padding: 12px 14px; }
+  .lib-list {
+    display: grid; gap: 10px;
+    grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
+  }
+  .lib-row {
+    background: var(--panel-2); border: 1px solid var(--line); border-radius: 10px;
+    padding: 12px 14px; display: flex; flex-direction: column;
+  }
   .lib-row .lib-prompt {
     font-size: 13.5px; line-height: 1.5; color: var(--text);
     display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden;
   }
-  .lib-meta { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; margin-top: 8px; }
+  .lib-meta { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; margin-top: auto; padding-top: 8px; }
   .lib-style { background: var(--accent-soft); color: var(--accent); border-radius: 6px; padding: 2px 8px; font-size: 11px; letter-spacing: 0.6px; }
   .lib-tag { border: 1px solid var(--line); color: var(--muted); border-radius: 6px; padding: 2px 7px; font-size: 11px; }
   .lib-date { margin-left: auto; color: var(--faint); font-size: 11px; }
@@ -405,6 +411,7 @@
       <button class="modal-close" id="close-library" title="Close">&times;</button>
       <h2>Library</h2>
       <div class="sub">Saved prompts — newest first, with their style and auto tags.</div>
+      <input type="text" id="lib-search" autocomplete="off" placeholder="Search prompts, styles, tags…" style="margin-bottom:14px;">
       <div class="lib-list" id="lib-list"></div>
     </div>
   </div>
@@ -496,13 +503,27 @@
   };
 
   // ---- library modal ----
-  const libOverlay = $("lib-overlay"), libList = $("lib-list");
+  const libOverlay = $("lib-overlay"), libList = $("lib-list"), libSearch = $("lib-search");
+  let libItems = [];
   function renderLibrary(items) {
+    libItems = items;
+    renderLibRows();
+  }
+  function renderLibRows() {
+    const q = libSearch.value.trim().toLowerCase();
+    const items = q
+      ? libItems.filter((it) =>
+          it.prompt.toLowerCase().includes(q) ||
+          it.style.toLowerCase().includes(q) ||
+          (it.tags || []).some((t) => t.toLowerCase().includes(q)))
+      : libItems;
     libList.innerHTML = "";
     if (!items.length) {
       const p = document.createElement("div");
       p.className = "empty-list";
-      p.textContent = "Nothing saved yet — use the save icon beside the i icon.";
+      p.textContent = q
+        ? "Nothing matches — try another word."
+        : "Nothing saved yet — use the save icon beside the i icon.";
       libList.appendChild(p);
       return;
     }
@@ -533,11 +554,14 @@
       libList.appendChild(row);
     }
   }
+  libSearch.addEventListener("input", renderLibRows);
   $("library-btn").onclick = async () => {
     libOverlay.classList.add("open");
+    libSearch.value = "";
     try { renderLibrary((await api("/api/library")).items || []); }
     catch (err) {
-      libList.innerHTML = "";
+      libItems = [];
+      renderLibRows();
       const p = document.createElement("div");
       p.className = "empty-list";
       p.textContent = err.message;
