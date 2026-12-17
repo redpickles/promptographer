@@ -446,6 +446,9 @@
       <h2>Library</h2>
       <div class="lib-filter">
         <input type="text" id="lib-search" autocomplete="off" placeholder="Search prompts, styles, tags…">
+        <select id="lib-style-filter" title="Filter by style">
+          <option value="">All styles</option>
+        </select>
         <span class="lib-filter-label">Filter:</span>
         <select id="lib-filter-op" title="How the star threshold compares" disabled>
           <option value="=">=</option>
@@ -552,27 +555,27 @@
   // ---- library modal ----
   const libOverlay = $("lib-overlay"), libList = $("lib-list"), libSearch = $("lib-search");
   const libFilterOp = $("lib-filter-op"), libFilterState = $("lib-filter-state"), libFilterStars = $("lib-filter-stars");
+  const libStyleFilter = $("lib-style-filter");
   let libStarSel = 0;  // star threshold for the rating filter (0 = not narrowed)
   let libItems = [];
   let libEditId = null;  // library row currently being edited (save replaces it)
   let typeColors = {};   // style label -> hex color from config.json
+  let styleLabels = [];  // style labels from config.json (for the library filter)
 
   function hexToRgba(hex, a) {
     const n = parseInt(hex.slice(1), 16);
     return `rgba(${(n >> 16) & 255}, ${(n >> 8) & 255}, ${n & 255}, ${a})`;
   }
-  function renderLibrary(items) {
-    libItems = items;
-    renderLibRows();
-  }
   function renderLibRows() {
-    const q = libSearch.value.trim().toLowerCase();
-    let items = q
-      ? libItems.filter((it) =>
-          it.prompt.toLowerCase().includes(q) ||
-          it.style.toLowerCase().includes(q) ||
-          (it.tags || []).some((t) => t.toLowerCase().includes(q)))
+    const tokens = libSearch.value.trim().toLowerCase().split(/\s+/).filter(Boolean);
+    let items = tokens.length
+      ? libItems.filter((it) => {
+          if (!it._hay) it._hay = (it.prompt + " " + it.style + " " + (it.tags || []).join(" ")).toLowerCase();
+          return tokens.every((t) => it._hay.includes(t));
+        })
       : libItems;
+    const styleF = libStyleFilter.value;
+    if (styleF) items = items.filter((it) => it.style === styleF);
     const state = libFilterState.value;
     if (state === "unrated") items = items.filter((it) => !(it.rating > 0));
     else if (state === "rated") {
@@ -588,7 +591,7 @@
     if (!items.length) {
       const p = document.createElement("div");
       p.className = "empty-list";
-      p.textContent = (q || state !== "any")
+      p.textContent = (tokens.length || styleF || state !== "any")
         ? "Nothing matches — try another word or rating."
         : "Nothing saved yet — use the save icon beside the i icon.";
       libList.appendChild(p);
@@ -698,6 +701,15 @@
     }
   }
   libSearch.addEventListener("input", renderLibRows);
+  libStyleFilter.addEventListener("change", renderLibRows);
+  function fillStyleOptions() {
+    const cur = libStyleFilter.value;
+    const labels = [...styleLabels];
+    for (const it of libItems) if (it.style && !labels.includes(it.style)) labels.push(it.style);
+    libStyleFilter.innerHTML = '<option value="">All styles</option>' +
+      labels.map((l) => '<option value="' + esc(l) + '">' + esc(l) + "</option>").join("");
+    libStyleFilter.value = labels.includes(cur) ? cur : "";
+  }
   libFilterOp.addEventListener("change", renderLibRows);
   libFilterState.addEventListener("change", syncFilterControls);
   function renderFilterStars() {
@@ -725,7 +737,12 @@
     libFilterOp.value = ">=";
     libStarSel = 0;
     syncFilterControls();
-    try { renderLibrary((await api("/api/library")).items || []); }
+    libStyleFilter.value = "";
+    try {
+      libItems = (await api("/api/library")).items || [];
+      fillStyleOptions();
+      renderLibRows();
+    }
     catch (err) {
       libItems = [];
       renderLibRows();
@@ -933,6 +950,7 @@
     const types = s.types || [];
     typeColors = {};
     for (const t of types) if (t.color) typeColors[t.label] = t.color;
+    styleLabels = types.map((t) => t.label);
     const keep = typeSelect.value;
     typeSelect.innerHTML = types.map((t) => '<option value="' + esc(t.id) + '">' + esc(t.label) + "</option>").join("");
     if (keep && types.some((t) => t.id === keep)) typeSelect.value = keep;
