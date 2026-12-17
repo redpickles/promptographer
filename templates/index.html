@@ -281,7 +281,7 @@
     font-size: 13.5px; line-height: 1.5; color: var(--text);
     display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden;
   }
-  .lib-bar { display: flex; gap: 6px; margin-bottom: 10px; }
+  .lib-bar { display: flex; gap: 6px; justify-content: flex-end; margin-top: 10px; }
   .lib-btn {
     background: transparent; border: 1px solid var(--line); color: var(--muted);
     width: 26px; height: 26px; border-radius: 7px; cursor: pointer;
@@ -499,9 +499,11 @@
     hintText.textContent = "Asking the model for tags…";
     hintText.hidden = false; typeWrap.hidden = true;
     try {
-      await api("/api/library/save", { prompt: t, style: typeSelect.value });
+      const res = await api("/api/library/save", { prompt: t, style: typeSelect.value, id: libEditId });
       flashCopied(saveLibBtn);
-      hintText.textContent = "Saved to the library — open Library above.";
+      hintText.textContent = res.updated
+        ? "Saved — updated the library entry."
+        : "Saved to the library — open Library above.";
       saveLibBtn._hint = setTimeout(applyModeDisplay, 2200);
     } catch (err) {
       alert(err.message);
@@ -514,6 +516,7 @@
   // ---- library modal ----
   const libOverlay = $("lib-overlay"), libList = $("lib-list"), libSearch = $("lib-search");
   let libItems = [];
+  let libEditId = null;  // library row currently being edited (save replaces it)
   function renderLibrary(items) {
     libItems = items;
     renderLibRows();
@@ -548,6 +551,7 @@
         '<svg width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true">' +
         '<path d="M12.2 1.8l2 2L6.4 11.6 3.5 12.5l.9-2.9z"/></svg>';
       editBtn.onclick = () => {
+        libEditId = it.id;
         promptBox.textContent = it.prompt;
         queueBoxSave();  // programmatic set doesn't fire "input"
         updateBoxBtns();
@@ -573,7 +577,6 @@
       };
       bar.appendChild(editBtn);
       bar.appendChild(delBtn);
-      row.appendChild(bar);
       const body = document.createElement("div");
       body.className = "lib-prompt";
       body.textContent = it.prompt;
@@ -595,6 +598,7 @@
       date.textContent = (it.created_at || "").slice(0, 10);
       meta.appendChild(date);
       row.appendChild(meta);
+      row.appendChild(bar);
       libList.appendChild(row);
     }
   }
@@ -860,6 +864,7 @@
     try {
       ver = await api("/api/session/new", {});
       lastDraft = "";
+      libEditId = null;
       promptBox.textContent = "";
       live.textContent = "";
       updateSend();

@@ -32,7 +32,7 @@ PLUGIN_DIR = Path(__file__).resolve().parent / "plugins" / "llm-connection-manag
 sys.path.insert(0, str(PLUGIN_DIR))
 from llm_connection_manager import LlmConnectionManager, chat_url  # noqa: E402
 
-VERSION = "0.2.3.2"
+VERSION = "0.2.3.4"
 HOST = "127.0.0.1"
 PORT = 5731
 CONFIG_PATH = Path(__file__).resolve().parent / "config.json"
@@ -323,10 +323,18 @@ def _edit(instruction, base=None, fresh_take=False):
     if err:
         return None, err
     with _lock:
-        _versions.append({"prompt": text, "draft": instruction, "context": base, "model": model, "kind": "edit"})
+        entry = {"prompt": text, "draft": instruction, "context": base,
+                 "model": model, "kind": "edit"}
+        i = _version_index
+        if fresh_take or not (0 <= i < len(_versions)):
+            # fresh takes and edits with no current version append
+            _versions.append(entry)
+            _version_index = len(_versions) - 1
+        else:
+            # a plain edit replaces the current prompt in place — no new version
+            _versions[i] = entry
         if model not in _model_log:
             _model_log.append(model)
-        _version_index = len(_versions) - 1
     return text, None
 
 
@@ -421,16 +429,27 @@ def library_save():
         return jsonify({"error": "Nothing to save — the prompt box is empty."}), 400
     style = _type_label(str(p.get("style", "")).strip())
     tags = _llm_tags(prompt) or _auto_tags(prompt)  # LLM tags, heuristic fallback
-    now = datetime.now(timezone.utc).isoformat()
+    rid = p.get("id")
     try:
         with _db() as conn:
-            conn.execute(
-                "INSERT INTO library (created_at, prompt, style, tags) VALUES (?, ?, ?, ?)",
-                (now, prompt, style, json.dumps(tags)),
-            )
+            if rid:
+                # editing a library entry: replace it instead of adding a duplicate
+                cur = conn.execute(
+                    "UPDATE library SET prompt = ?, style = ?, tags = ? WHERE id = ?",
+                    (prompt, style, json.dumps(tags), rid),
+                )
+                if cur.rowcount == 0:
+                    return jsonify({"error": "That library entry no longer exists."}), 404
+                updated = True
+            else:
+                conn.execute(
+                    "INSERT INTO library (created_at, prompt, style, tags) VALUES (?, ?, ?, ?)",
+                    (datetime.now(timezone.utc).isoformat(), prompt, style, json.dumps(tags)),
+                )
+                updated = False
     except Exception as e:
         return jsonify({"error": f"Save failed: {e}"}), 500
-    return jsonify({"ok": True, "tags": tags})
+    return jsonify({"ok": True, "tags": tags, "updated": updated})
 
 
 @app.post("/api/library/delete")

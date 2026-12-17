@@ -14,7 +14,8 @@ typeface for a refined, high-design feel.
     the AI's text.
   - **Edit**: describe a change ("make it darker, add rain"); ❯ sends it and
     the AI revises the current prompt per your instruction instead of
-    generating from your words.
+    generating from your words — the revision replaces the current version
+    in place, no new version
 - **Version navigation**: ‹ / › step through versions; **+** asks the AI for a
   fresh take on the same draft (a new version is appended).
 - **Chevrons**: ❮ copies the current AI version into the left prompt box and
@@ -30,7 +31,8 @@ typeface for a refined, high-design feel.
   if the call fails); the **Library** button in the header opens a 90%-viewport
   modal listing saved prompts in a responsive grid (2+ per row, more when wide),
   newest first; a search bar filters by prompt text, style or tags; each card has
-  a top bar with Edit (sends the prompt to the editor) and Delete (trash) icons
+  a bottom-right bar with Edit (sends the prompt to the editor) and Delete (trash) icons;
+  saving after Edit updates that entry instead of duplicating it
 - **Reasoning off, capped replies**: refine requests ask the server to skip
   chain-of-thought (`reasoning_effort: "none"`), cap the reply length and set a
   repetition penalty; a reply that still degenerates into loops is retried once

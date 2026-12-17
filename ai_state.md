@@ -12,7 +12,7 @@ LLM connectivity via the `llm-connection-manager-python` plugin (Settings modal)
 - **Data Flow:** Browser → `/api/refine` (Generate) / `/api/edit` (Edit) → `complete()` → OpenAI-compatible `/chat/completions` of the plugin's active connection; Settings modal → `/api/connections/*` → plugin public API
 
 ## Status & Constraints
-- **Current Status:** Working v0.2.3.2, verified live against PolyStrata (gemma-4-26b-a4b): refine + edit cycle produces clean, revised prompts.
+- **Current Status:** Working v0.2.3.4, verified live against PolyStrata (gemma-4-26b-a4b): refine + edit cycle produces clean, revised prompts.
 - **Known Blockers / Constraints:** None.
 
 ## Decisions & Gotchas
@@ -26,7 +26,9 @@ LLM connectivity via the `llm-connection-manager-python` plugin (Settings modal)
 - Plugin semantics preserved: key masking first3…last2, blank-name rejection, "server listed no models" status.
 
 ## Latest Session Delta
-- v0.2.3.2: library cards gained a top bar with two icons — Edit (loads the saved prompt into the prompt box, closes the modal, autosaves) and Delete (confirm, then `/api/library/delete` removes the row).
+- v0.2.3.4: saving while editing a library entry replaces that row instead of inserting a duplicate — the Edit icon records the source id, save sends it, server UPDATEs when present (**New** clears the link).
+- v0.2.3.3: Edit-mode revisions replace the current version in place (`_versions[i] = entry`, index unchanged) instead of appending; **+** fresh takes still append a new version.
+- v0.2.3.2: library cards gained a bottom-right bar with two icons — Edit (loads the saved prompt into the prompt box, closes the modal, autosaves) and Delete (confirm, then `/api/library/delete` removes the row).
 - v0.2.3.1: library tags are LLM-generated (`TAG_SYSTEM` + `complete()`, comma-split, capped at 6) with `_auto_tags` keyword heuristic as fallback when the call fails; save button shows "Asking the model for tags…" while waiting. Modal is 90vw×90vh; cards in a responsive grid (`repeat(auto-fill, minmax(300px, 1fr))`); search bar filters prompt/style/tags client-side.
 - v0.2.3.0: Library. `library` table (created_at/prompt/style/tags) in the same db. Save icon beside the prompt's "i" saves the current prompt box with the selected Style label + auto tags (first 6 distinct content words, stopwords dropped). Header **Library** button opens a modal listing saved prompts newest-first (prompt, style chip, tag chips, date). Endpoints: `/api/library/save`, `/api/library`.
 - v0.2.2.4: bottom-bar label "Type:" renamed to "Style:". Header bars equalized (34px buttons, centered) in v0.2.2.3 follow-up.
