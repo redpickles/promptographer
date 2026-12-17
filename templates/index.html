@@ -265,6 +265,7 @@
 
   /* ---------- Library modal ---------- */
   .lib-modal { width: 90vw; height: 90vh; max-height: 90vh; }
+  .lib-modal h2 { margin-bottom: 8px; }
   .lib-list {
     display: grid; gap: 10px;
     grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
@@ -427,7 +428,6 @@
     <div class="modal lib-modal">
       <button class="modal-close" id="close-library" title="Close">&times;</button>
       <h2>Library</h2>
-      <div class="sub">Saved prompts — newest first, with their style and auto tags.</div>
       <input type="text" id="lib-search" autocomplete="off" placeholder="Search prompts, styles, tags…" style="margin-bottom:14px;">
       <div class="lib-list" id="lib-list"></div>
     </div>
