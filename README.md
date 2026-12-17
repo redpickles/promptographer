@@ -56,7 +56,7 @@ typeface for a refined, high-design feel.
   all versions and the newest DB row clear — and starts fresh and blank
   (asks to confirm first)
 - **Two panes**: left = prompt box (80%) + live input (20%), right = AI view;
-  both in Koh Santepheap, no chat bubbles
+  all in the same UI font as the pane headings, no chat bubbles
 - **LLM connection via the `llm-connection-manager-python` plugin**: Settings
   modal (gear icon) manages profiles for any OpenAI-compatible server —
   add / save / switch / forget, model dropdown, Test connection

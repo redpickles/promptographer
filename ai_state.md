@@ -12,7 +12,7 @@ LLM connectivity via the `llm-connection-manager-python` plugin (Settings modal)
 - **Data Flow:** Browser → `/api/refine` (Generate) / `/api/edit` (Edit) → `complete()` → OpenAI-compatible `/chat/completions` of the plugin's active connection; Settings modal → `/api/connections/*` → plugin public API
 
 ## Status & Constraints
-- **Current Status:** Working v0.2.4.7, verified live against PolyStrata (gemma-4-26b-a4b): refine + edit cycle produces clean, revised prompts.
+- **Current Status:** Working v0.2.4.10, verified live against PolyStrata (gemma-4-26b-a4b): refine + edit cycle produces clean, revised prompts.
 - **Known Blockers / Constraints:** None.
 
 ## Decisions & Gotchas
@@ -26,6 +26,9 @@ LLM connectivity via the `llm-connection-manager-python` plugin (Settings modal)
 - Plugin semantics preserved: key masking first3…last2, blank-name rejection, "server listed no models" status.
 
 ## Latest Session Delta
+- v0.2.4.10: all three text windows (prompt box, live input, AI view) at 16px (v0.2.4.9 had set 18px); family/weight unchanged (Segoe UI stack, 300).
+- v0.2.4.9: all three text windows (prompt box, live input, AI view) set to 18px (was 20/22/20); family/weight unchanged (Segoe UI stack, 300).
+- v0.2.4.8: prompt box, live input and AI view now use the UI sans-serif font (same family as the pane headings) instead of Koh Santepheap; size/weight (20–22px, 300) unchanged. Koh Santepheap remains on the logo + modal h2 + chevron.
 - v0.2.4.7: library Pin. `pinned` column (PRAGMA migration), `/api/library/pin` (set/unset), `/api/library` returns `pinned` and orders pinned-first (then id DESC). Card bar gains a pin icon before Edit (gold + filled head when pinned); clicking toggles and re-sorts locally. Verified: pin round-trip on a temp DB.
 - v0.2.4.6: library search is token-AND — query split on whitespace, entry matches when every token appears in its cached lowercase haystack (prompt + style + tags); word order irrelevant ("woman car" now matches). Haystack built once per item object (`_hay`), so keystrokes are pure `indexOf` scans. Gotcha: `_hay` cache assumes text fields don't change without a refetch — true today (items refetched on modal open).
 - v0.2.4.5: Style filter dropdown added before the rating filter ("All styles" + one option per `config.json` type label, plus any style found on library entries); exact-label match, resets on modal open. `renderLibrary` inlined into the open handler so options fill before first render.
