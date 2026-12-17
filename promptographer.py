@@ -32,7 +32,7 @@ PLUGIN_DIR = Path(__file__).resolve().parent / "plugins" / "llm-connection-manag
 sys.path.insert(0, str(PLUGIN_DIR))
 from llm_connection_manager import LlmConnectionManager, chat_url  # noqa: E402
 
-VERSION = "0.2.3.1"
+VERSION = "0.2.3.2"
 HOST = "127.0.0.1"
 PORT = 5731
 CONFIG_PATH = Path(__file__).resolve().parent / "config.json"
@@ -431,6 +431,17 @@ def library_save():
     except Exception as e:
         return jsonify({"error": f"Save failed: {e}"}), 500
     return jsonify({"ok": True, "tags": tags})
+
+
+@app.post("/api/library/delete")
+def library_delete():
+    p = request.get_json(silent=True) or {}
+    try:
+        with _db() as conn:
+            conn.execute("DELETE FROM library WHERE id = ?", (p.get("id"),))
+    except Exception as e:
+        return jsonify({"error": str(e)}), 500
+    return jsonify({"ok": True})
 
 
 @app.get("/api/library")
