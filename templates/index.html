@@ -112,11 +112,7 @@
   .copy-btn:hover:not(:disabled) { color: var(--accent); border-color: var(--accent); }
   .copy-btn:disabled { opacity: 0.35; cursor: default; }
   .copy-btn.done { color: var(--ok); border-color: var(--ok); }
-  .log-btn .log-count {
-    position: absolute; top: -6px; right: -6px; min-width: 15px; height: 15px;
-    padding: 0 3px; border-radius: 8px; background: var(--accent); color: #14100a;
-    font-size: 10px; font-weight: 700; line-height: 15px; text-align: center;
-  }
+
   .log-pop {
     position: absolute; top: calc(100% + 6px); right: 88px; z-index: 5;
     min-width: 220px; max-width: 340px; background: var(--panel);
@@ -327,7 +323,7 @@
     <section class="chat-col">
       <div class="chat-head">
         <span class="name">Prompt</span>
-        <button class="log-btn" id="log-btn" title="Models that shaped this prompt">i<span class="log-count" id="log-count" hidden></span></button>
+        <button class="log-btn" id="log-btn" title="Models that shaped this prompt">i</button>
         <button class="copy-btn" id="save-lib" title="Save this prompt to the library" disabled>
           <svg width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true">
             <path d="M8 1.5v7.5m0 0L5.2 6M8 9l2.8-3"/>
@@ -435,7 +431,7 @@
   const live = $("live-input"), promptBox = $("prompt-box"), aiView = $("ai-view");
   const overlay = $("overlay"), hintText = $("hint-text");
   const statusDot = $("status-dot");
-  const logBtn = $("log-btn"), logPop = $("log-pop"), logCount = $("log-count");
+  const logBtn = $("log-btn"), logPop = $("log-pop");
   const chevron = $("chevron"), sendBtn = $("send"), prevBtn = $("prev"), nextBtn = $("next"), regenBtn = $("regen"), countEl = $("count");
   const copyPromptBtn = $("copy-prompt"), copyAiBtn = $("copy-ai"), saveLibBtn = $("save-lib");
   let busy = false;
@@ -444,8 +440,6 @@
 
   // ---- model log popover ----
   function renderLog(models) {
-    logCount.hidden = !models.length;
-    logCount.textContent = models.length;
     logPop.innerHTML = "";
     const t = document.createElement("div");
     t.className = "log-title";
