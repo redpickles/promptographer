@@ -3,26 +3,31 @@
     {
       "id": "image",
       "label": "Image generation",
+      "color": "#c9a86a",
       "guidance": "The final prompt will be fed to an image generation model. Write visual, descriptive wording suited to that purpose: subject, scene, setting, style, lighting, composition, camera angle or lens, color palette, mood and level of detail. Describe what is visible in a single frame — not motion over time. Keep the user's own key words intact wherever natural."
     },
     {
       "id": "video",
       "label": "Video generation",
+      "color": "#6999c9",
       "guidance": "The final prompt will be fed to a video generation model. Write wording suited to that purpose: scenes unfolding over time, motion and action, camera movement (pan, dolly, tracking), shot progression, pacing, transitions, lighting changes and evolving mood. Describe how the scene develops, not just a static frame. Keep the user's own key words intact wherever natural."
     },
     {
       "id": "music",
       "label": "Music generation",
+      "color": "#a169ca",
       "guidance": "The final prompt will be fed to a music generation model. Write wording suited to that purpose: genre and subgenre, mood and atmosphere, instrumentation and arrangement, tempo and rhythm, key or scale, song structure, vocal style when relevant, and production or mixing character. Use musical language, not visual description. Keep the user's own key words intact wherever natural."
     },
     {
       "id": "vibe-coding",
       "label": "Vibe coding app",
+      "color": "#69c999",
       "guidance": "The final prompt will be fed to an AI coding assistant to build an app. Write wording suited to that purpose: what the app does, its core features, user flow and interactions, look and feel (the 'vibe'), and any technology preferences the user hinted at. Phrase it as clear instructions for building the app — purposeful, concrete, and implementable. Keep the user's own key words intact wherever natural."
     },
     {
       "id": "story",
       "label": "Story idea",
+      "color": "#c97169",
       "guidance": "The final prompt will seed a story. Write wording suited to that purpose: premise and hook, central character(s), setting and world, conflict or stakes, tone and voice, and a possible narrative arc. Make it evocative and open enough for the writer to develop it further. Keep the user's own key words intact wherever natural."
     }
   ]
