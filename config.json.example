@@ -22,7 +22,7 @@
       "id": "vibe-coding",
       "label": "Vibe coding app",
       "color": "#69c999",
-      "guidance": "The final prompt will be fed to an AI coding assistant to build an app. Write wording suited to that purpose: what the app does, its core features, user flow and interactions, look and feel (the 'vibe'), and any technology preferences the user hinted at. Phrase it as clear instructions for building the app — purposeful, concrete, and implementable. Keep the user's own key words intact wherever natural."
+      "guidance": "The final prompt will be fed to an AI coding assistant to build an app. Write wording suited to that purpose: what the app does, its core features, user flow and interactions, look and feel (the 'vibe'), and any technology preferences the user hinted at. Phrase it as clear instructions for building the app — purposeful, concrete, and implementable. Use concise point form. Keep the user's own key words intact wherever natural."
     },
     {
       "id": "story",
