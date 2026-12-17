@@ -32,7 +32,7 @@ PLUGIN_DIR = Path(__file__).resolve().parent / "plugins" / "llm-connection-manag
 sys.path.insert(0, str(PLUGIN_DIR))
 from llm_connection_manager import LlmConnectionManager, chat_url  # noqa: E402
 
-VERSION = "0.2.4.13"
+VERSION = "0.2.5.0"
 HOST = "127.0.0.1"
 PORT = 5731
 CONFIG_PATH = Path(__file__).resolve().parent / "config.json"
@@ -222,7 +222,7 @@ def _loops(text: str, phrase_words: int = 6, min_repeats: int = 3) -> bool:
     return False
 
 
-def complete(messages, repeat_penalty: float = 1.1):
+def complete(messages, repeat_penalty: float = 1.1, temperature: float | None = None):
     """One OpenAI-compatible chat completion. Returns (text, error)."""
     conn = mgr.get_active_connection()
     if conn is None:
@@ -237,14 +237,19 @@ def complete(messages, repeat_penalty: float = 1.1):
     # reasoning_effort "none" asks hybrid-reasoning servers (PolyStrata, llama.cpp)
     # to skip chain-of-thought — we only ever want the final prompt text. max_tokens
     # caps runaway output. repeat_penalty guards against repetition degeneration
-    # loops. All verified to work against the active server.
-    body = json.dumps({
+    # loops. Temperature is only sent when the caller sets it (fresh takes use the
+    # variation slider); everything else keeps the server's default. All verified
+    # to work against the active server.
+    body_dict = {
         "model": model,
         "messages": messages,
         "reasoning_effort": "none",
         "max_tokens": 1024,
         "repeat_penalty": repeat_penalty,
-    }).encode()
+    }
+    if temperature is not None:
+        body_dict["temperature"] = temperature
+    body = json.dumps(body_dict).encode()
     req = urllib.request.Request(chat_url(conn.base_url), data=body, headers=headers)
     try:
         with urllib.request.urlopen(req, timeout=120) as resp:
@@ -265,14 +270,14 @@ def complete(messages, repeat_penalty: float = 1.1):
         return None, f"Could not reach the LLM server: {e}"
 
 
-def _complete_checked(messages):
+def _complete_checked(messages, temperature: float | None = None):
     """Complete with loop-retry and bold-stripping. Returns (text, error)."""
-    text, err = complete(messages)
+    text, err = complete(messages, temperature=temperature)
     if err:
         return None, err
     if _loops(text):
         # Repetition degeneration: retry once with a firmer penalty.
-        text, err = complete(messages, repeat_penalty=1.3)
+        text, err = complete(messages, repeat_penalty=1.3, temperature=temperature)
         if err:
             return None, err
         if _loops(text):
@@ -280,7 +285,39 @@ def _complete_checked(messages):
     return re.sub(r"\*\*(.+?)\*\*", r"\1", text), None  # strip markdown bold the model sneaks in
 
 
-def _refine(draft, context="", fresh_take=False, type_id=""):
+# ---- Variation slider: creative liberty of fresh takes (0–100) --------------
+def _parse_variation(raw) -> int | None:
+    """Slider value clamped to 0–100; None when absent/invalid (keeps the old fresh-take)."""
+    try:
+        return max(0, min(100, int(raw)))
+    except (TypeError, ValueError):
+        return None
+
+
+def _variation_message(v: int) -> str:
+    """Regeneration instruction scaled by the slider: low stays close, high diverges."""
+    if v <= 0:
+        return ("Stay nearly identical to the current prompt — same structure, same "
+                "meaning, change as little as possible.")
+    if v <= 25:
+        return ("Take a fresh variation — keep the core idea, vary the structure and "
+                "emphasis moderately.")
+    if v <= 60:
+        return ("Take substantial creative liberty — reimagine the angle, imagery and "
+                "structure; only the core idea must remain.")
+    if v <= 90:
+        return ("Swing far from the original — bold new direction, tone and imagery, "
+                "keeping only its loosest thread.")
+    return ("Diverge dramatically — boldly reinvent the prompt from a new direction; "
+            "the original should be barely recognisable.")
+
+
+def _variation_temperature(v: int) -> float:
+    """Sampling temperature for the slider: 0 → near-deterministic, 100 → wild."""
+    return round(0.2 + v * 0.012, 2)
+
+
+def _refine(draft, context="", fresh_take=False, type_id="", variation=None):
     """Flesh out a rough draft into a prompt; append it as a new version."""
     global _version_index
     model = mgr.get_model() or "unknown"
@@ -293,20 +330,27 @@ def _refine(draft, context="", fresh_take=False, type_id=""):
         messages.append({"role": "user", "content": "Current prompt (context):\n" + context})
     messages.append({"role": "user", "content": "Rough input:\n" + draft})
     if fresh_take:
-        messages.append({"role": "user", "content": "Give a fresh take — different structure or emphasis."})
-    text, err = _complete_checked(messages)
+        if variation is None:
+            messages.append({"role": "user", "content": "Give a fresh take — different structure or emphasis."})
+        else:
+            messages.append({"role": "user", "content": _variation_message(variation)})
+    text, err = _complete_checked(
+        messages,
+        temperature=_variation_temperature(variation) if variation is not None else None,
+    )
     if err:
         return None, err
     with _lock:
         _versions.append({"prompt": text, "draft": draft, "context": context,
-                          "model": model, "kind": "generate", "type": type_id})
+                          "model": model, "kind": "generate", "type": type_id,
+                          "variation": variation})
         if model not in _model_log:
             _model_log.append(model)
         _version_index = len(_versions) - 1
     return text, None
 
 
-def _edit(instruction, base=None, fresh_take=False):
+def _edit(instruction, base=None, fresh_take=False, variation=None):
     """Revise the current prompt per the user's instruction; append it as a new version."""
     global _version_index
     if base is None:
@@ -324,13 +368,19 @@ def _edit(instruction, base=None, fresh_take=False):
         {"role": "user", "content": "Change it like this:\n" + instruction},
     ]
     if fresh_take:
-        messages.append({"role": "user", "content": "Give a fresh take on the change — different structure or emphasis."})
-    text, err = _complete_checked(messages)
+        if variation is None:
+            messages.append({"role": "user", "content": "Give a fresh take on the change — different structure or emphasis."})
+        else:
+            messages.append({"role": "user", "content": _variation_message(variation)})
+    text, err = _complete_checked(
+        messages,
+        temperature=_variation_temperature(variation) if variation is not None else None,
+    )
     if err:
         return None, err
     with _lock:
         entry = {"prompt": text, "draft": instruction, "context": base,
-                 "model": model, "kind": "edit"}
+                 "model": model, "kind": "edit", "variation": variation}
         i = _version_index
         if fresh_take or not (0 <= i < len(_versions)):
             # fresh takes and edits with no current version append
@@ -517,6 +567,8 @@ def library_list():
 
 @app.post("/api/versions/next")
 def versions_next():
+    p = request.get_json(silent=True) or {}
+    variation = _parse_variation(p.get("variation"))
     with _lock:
         if not _versions:
             return jsonify({"error": "No version yet."}), 400
@@ -524,10 +576,11 @@ def versions_next():
     draft = last.get("draft", "")
     # Regenerate from the newest version's stored input (filled by refine/edit).
     if last.get("kind") == "edit":
-        prompt, err = _edit(draft, base=last.get("context", ""), fresh_take=True)
+        prompt, err = _edit(draft, base=last.get("context", ""), fresh_take=True,
+                            variation=variation)
     else:
         prompt, err = _refine(draft, last.get("context", ""), fresh_take=True,
-                              type_id=last.get("type", ""))
+                              type_id=last.get("type", ""), variation=variation)
     if err:
         return jsonify({"error": err}), 502
     _autosave()

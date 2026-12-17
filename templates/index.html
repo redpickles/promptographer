@@ -215,6 +215,46 @@
   .nav button:disabled { opacity: 0.35; cursor: default; }
   .nav .count { align-self: center; font-size: 11px; color: var(--muted); }
 
+  /* variation slider — creative liberty of the + fresh take */
+  .var-wrap {
+    position: relative; display: inline-flex; align-items: center; gap: 8px;
+    height: 34px; margin-left: 8px;
+  }
+  .variation {
+    -webkit-appearance: none; appearance: none;
+    width: 120px; height: 14px; background: transparent; cursor: pointer;
+  }
+  .variation::-webkit-slider-runnable-track {
+    height: 4px; border-radius: 2px;
+    background: linear-gradient(to right,
+      var(--accent) 0 calc(var(--vp, 0.25) * 100%),
+      var(--line) calc(var(--vp, 0.25) * 100%) 100%);
+  }
+  .variation::-webkit-slider-thumb {
+    -webkit-appearance: none; width: 12px; height: 12px; border-radius: 50%;
+    background: var(--accent); margin-top: -4px; border: none;
+    box-shadow: 0 0 8px rgba(201, 168, 106, 0.45);
+  }
+  .variation::-moz-range-track { height: 4px; border-radius: 2px; background: var(--line); }
+  .variation::-moz-range-progress { height: 4px; border-radius: 2px; background: var(--accent); }
+  .variation::-moz-range-thumb {
+    width: 12px; height: 12px; border-radius: 50%; background: var(--accent);
+    border: none; box-shadow: 0 0 8px rgba(201, 168, 106, 0.45);
+  }
+  .variation-label {
+    position: absolute; top: 24px;
+    left: calc(6px + 108px * var(--vp, 0.25));
+    transform: translateX(-50%); pointer-events: none;
+    font-size: 10.5px; color: var(--accent); letter-spacing: 0.5px;
+  }
+  .var-reset {
+    background: transparent; border: 1px solid var(--line); color: var(--muted);
+    width: 26px; height: 26px; border-radius: 8px; cursor: pointer;
+    display: inline-flex; align-items: center; justify-content: center;
+    transition: color .15s, border-color .15s;
+  }
+  .var-reset:hover { color: var(--accent); border-color: var(--accent); }
+
   /* ---------- Settings modal ---------- */
   .overlay {
     position: fixed; inset: 0; background: rgba(5,6,9,0.7); backdrop-filter: blur(4px);
@@ -395,6 +435,17 @@
           <span class="count" id="count"></span>
           <button id="next" title="Next version" disabled>&#8250;</button>
           <button id="regen" title="Generate another version" disabled>+</button>
+          <span class="var-wrap" id="var-wrap">
+            <input type="range" class="variation" id="variation" min="0" max="100" step="1" value="25"
+                   title="Creative liberty of the next fresh take (+)">
+            <span class="variation-label" id="variation-label">25</span>
+            <button class="var-reset" id="variation-reset" title="Reset the slider to its default (25)">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <polyline points="1 4 1 10 6.5 10"/>
+                <path d="M3.51 15a9 9 0 1 0 2.13-9.36L1 10"/>
+              </svg>
+            </button>
+          </span>
         </span>
         <button id="copy-ai" class="copy-btn" style="margin-left:auto;" title="Copy the AI's version to clipboard" disabled>
           <svg width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true">
@@ -889,6 +940,18 @@
   }
   promptBox.addEventListener("input", () => { updateBoxBtns(); queueBoxSave(); });
 
+  // ---- variation slider: creative liberty of the + fresh take ----
+  const varWrap = $("var-wrap"), varSlider = $("variation"), varLabel = $("variation-label");
+  const VAR_DEFAULT = 25;  // a quarter of the track
+  function syncVariation() {
+    const v = +varSlider.value;
+    varWrap.style.setProperty("--vp", v / 100);  // drives track fill + label position
+    varLabel.textContent = v;
+  }
+  varSlider.addEventListener("input", syncVariation);
+  $("variation-reset").onclick = () => { varSlider.value = VAR_DEFAULT; syncVariation(); };
+  syncVariation();
+
   nextBtn.onclick = async () => {
     if (busy || nextBtn.disabled) return;
     try { ver = await api("/api/versions/forward", {}); renderVersion(); }
@@ -898,7 +961,7 @@
   regenBtn.onclick = async () => {
     if (busy) return;
     busy = true; renderVersion(); showTyping();
-    try { ver = await api("/api/versions/next", {}); }
+    try { ver = await api("/api/versions/next", { variation: +varSlider.value }); }
     catch (err) { showError(err.message); }
     finally { busy = false; renderVersion(); live.focus(); }
   };

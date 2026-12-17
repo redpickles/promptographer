@@ -19,7 +19,12 @@ Fonts, not bundled).
     generating from your words — the revision replaces the current version
     in place, no new version
 - **Version navigation**: ‹ / › step through versions; **+** asks the AI for a
-  fresh take on the same draft (a new version is appended).
+  fresh take on the same draft (a new version is appended). The slider beside
+  **+** sets how much creative liberty that fresh take gets: far left stays
+  nearly identical to the current version, the right end diverges dramatically
+  (default 25). The numeric label under the knob tracks the value live, and the
+  reset icon snaps the slider back to the default. The value scales both the
+  regeneration instruction and the sampling temperature sent to the model.
 - **Chevrons**: ❮ copies the current AI version into the left prompt box and
   clears the input; ❯ (below ❮) sends your text to the AI.
 - **Model log**: the icon at the top right of the prompt box lists every model
