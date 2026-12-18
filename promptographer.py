@@ -32,7 +32,7 @@ PLUGIN_DIR = Path(__file__).resolve().parent / "plugins" / "llm-connection-manag
 sys.path.insert(0, str(PLUGIN_DIR))
 from llm_connection_manager import LlmConnectionManager, chat_url  # noqa: E402
 
-VERSION = "0.2.5.0"
+VERSION = "0.2.5.1"
 HOST = "127.0.0.1"
 PORT = 5731
 CONFIG_PATH = Path(__file__).resolve().parent / "config.json"

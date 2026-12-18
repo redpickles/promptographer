@@ -25,8 +25,9 @@ Fonts, not bundled).
   (default 25). The numeric label under the knob tracks the value live, and the
   reset icon snaps the slider back to the default. The value scales both the
   regeneration instruction and the sampling temperature sent to the model.
-- **Chevrons**: ❮ copies the current AI version into the left prompt box and
-  clears the input; ❯ (below ❮) sends your text to the AI.
+- **Chevrons**: ❮ copies the current AI version into the left prompt box,
+  clears the input and switches to **Edit** mode (you're instructing changes to
+  the imported prompt now); ❯ (below ❮) sends your text to the AI.
 - **Model log**: the icon at the top right of the prompt box lists every model
   that has shaped the prompt (each refine appends its model; duplicates are not
   repeated)

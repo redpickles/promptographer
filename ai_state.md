@@ -26,6 +26,7 @@ LLM connectivity via the `llm-connection-manager-python` plugin (Settings modal)
 - Variation slider value is UI-only (resets to 25 on reload); sent per fresh take as `variation`, stored on the version entry for history.
 
 ## Latest Session Delta
+- v0.2.5.1: ❮ chevron import switches to Edit mode (`setMode("edit")`) — the imported prompt is now something to instruct; transient hint reworded.
 - v0.2.5.0: variation slider beside **+** (AI header) — creative liberty of fresh takes. Range 0–100, default 25; numeric label rides under the knob (updates on `input`), reset icon snaps back to 25. `/api/versions/next` takes `variation` → `_variation_message()` bands (≤0 identical / ≤25 moderate / ≤60 substantial / ≤90 bold / >90 dramatic) + `_variation_temperature()` (0→0.2 … 100→1.4) sent as `temperature` in `complete()`; refine/edit keep server-default temp.
 - Older deltas: `docs/history.md` (newest first; mirrors git subjects plus extra detail).
 

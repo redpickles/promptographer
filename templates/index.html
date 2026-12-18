@@ -979,10 +979,11 @@
     updateBoxBtns();
     live.textContent = "";
     updateSend();
-    // transient confirmation: swap the Type dropdown for a hint, then restore
+    setMode("edit");  // the imported prompt is now something to instruct, not fresh words
+    // transient confirmation: hint over the Edit display, then restore
     clearTimeout(chevron._t);
-    hintText.textContent = "Copied to the prompt box — type fresh rough words.";
-    hintText.hidden = false; typeWrap.hidden = true;
+    hintText.textContent = "Copied to the prompt box — Edit mode: describe the change.";
+    hintText.hidden = false;
     chevron._t = setTimeout(applyModeDisplay, 2500);
     live.focus();
   };
