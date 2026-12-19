@@ -9,11 +9,11 @@ Fonts, not bundled).
 ## Features
 - **Two input modes** (toggle in the bottom bar):
   - **Generate**: pick a **Type** (Image generation, Video generation, Music
-    generation, Vibe coding app, Story idea) from the dropdown, type rough words
-    in the live input; ❯ sends them to the AI, which fleshes them into one
-    detailed prompt written for that purpose (rewrite, add detail, continue,
-    fill blanks — its discretion). Your words stay highlighted in gold inside
-    the AI's text.
+    generation, Vibe coding app, Story idea, Rewrite) from the dropdown, type
+    rough words in the live input; ❯ sends them to the AI, which fleshes them
+    into one detailed prompt written for that purpose (rewrite, add detail,
+    continue, fill blanks — its discretion). Your words stay highlighted in
+    gold inside the AI's text.
   - **Edit**: describe a change ("make it darker, add rain"); ❯ sends it and
     the AI revises the current prompt per your instruction instead of
     generating from your words — the revision replaces the current version
