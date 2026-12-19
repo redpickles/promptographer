@@ -15,6 +15,7 @@ into the left prompt box.
 import json
 import os
 import re
+import shutil
 import socket
 import sqlite3
 import sys
@@ -32,13 +33,12 @@ PLUGIN_DIR = Path(__file__).resolve().parent / "plugins" / "llm-connection-manag
 sys.path.insert(0, str(PLUGIN_DIR))
 from llm_connection_manager import LlmConnectionManager, chat_url  # noqa: E402
 
-VERSION = "0.2.5.3"
+VERSION = "0.2.5.4"
 HOST = "127.0.0.1"
 PORT = 5731
-CONFIG_PATH = Path(__file__).resolve().parent / "config.json"
-DATA_DIR = Path(__file__).resolve().parent / "data"
-DB_PATH = DATA_DIR / "promptographer.db"
-DATA_DIR.mkdir(exist_ok=True)
+APP_DIR = Path(__file__).resolve().parent
+CONFIG_PATH = APP_DIR / "config.json"
+DEFAULT_DATA_DIR = APP_DIR / "data"  # used when config.json carries no data_folder
 
 app = Flask(__name__)
 
@@ -65,13 +65,27 @@ EDIT_SYSTEM = (
 )
 
 
+def _load_config() -> dict:
+    """Raw config.json contents; {} on any problem."""
+    try:
+        return json.loads(CONFIG_PATH.read_text(encoding="utf-8"))
+    except Exception:
+        return {}
+
+
 def _load_types() -> list:
     """Prompt types from config.json (id + label + guidance); empty on any problem."""
-    try:
-        data = json.loads(CONFIG_PATH.read_text(encoding="utf-8"))
-        return [t for t in data.get("types", []) if t.get("id") and t.get("label")]
-    except Exception:
-        return []
+    return [t for t in _load_config().get("types", []) if t.get("id") and t.get("label")]
+
+
+def _data_dir() -> Path:
+    """The data folder from config.json ("data_folder"); relative paths resolve
+    against the app folder; defaults to <app>/data when unset."""
+    raw = str(_load_config().get("data_folder", "")).strip()
+    if not raw:
+        return DEFAULT_DATA_DIR
+    p = Path(raw).expanduser()
+    return p if p.is_absolute() else APP_DIR / p
 
 
 def _type_guidance(type_id: str) -> str:
@@ -90,7 +104,9 @@ _lock = threading.Lock()
 
 # ---- Session + Library persistence (SQLite) ---------------------------------
 def _db() -> sqlite3.Connection:
-    conn = sqlite3.connect(DB_PATH)
+    folder = _data_dir()
+    folder.mkdir(parents=True, exist_ok=True)  # the configured folder may be new or deleted
+    conn = sqlite3.connect(folder / "promptographer.db")
     conn.execute(
         "CREATE TABLE IF NOT EXISTS sessions ("
         "id INTEGER PRIMARY KEY AUTOINCREMENT, "
@@ -407,6 +423,7 @@ def _state_payload() -> dict:
         "defaultBaseUrl": mgr.default_base_url,
         "testModelsListed": bool(mgr.get_state().get("models")),
         "types": _load_types(),
+        "dataFolder": str(_data_dir()),
         "session": _version_state(),      # restored version state (autoload)
         "savedPrompt": _last_box,         # restored prompt-box text
         **mgr.get_state(),
@@ -660,6 +677,39 @@ def set_model():
 def test_connection():
     ok = mgr.test_connection()  # synchronous; blocks until the server answers
     return jsonify({"ok": ok, **_state_payload()})
+
+
+@app.post("/api/settings/data-folder")
+def set_data_folder():
+    """Point the app at another data folder (config.json "data_folder").
+    The existing database is copied over when the new folder has none yet."""
+    p = request.get_json(silent=True) or {}
+    raw = str(p.get("path", "")).strip()
+    if not raw:
+        return jsonify({"error": "Enter a folder path first."}), 400
+    target = Path(raw).expanduser()
+    if not target.is_absolute():
+        target = APP_DIR / target
+    try:
+        target.mkdir(parents=True, exist_ok=True)
+    except OSError as e:
+        return jsonify({"error": f"Could not use that folder: {e}"}), 400
+    target = target.resolve()
+    old_db = _data_dir() / "promptographer.db"
+    new_db = target / "promptographer.db"
+    if old_db.exists() and not new_db.exists():
+        try:
+            shutil.copy2(old_db, new_db)  # keep sessions + library on the move
+        except OSError as e:
+            print(f"data folder migration failed: {e}")
+    try:
+        cfg = json.loads(CONFIG_PATH.read_text(encoding="utf-8")) if CONFIG_PATH.exists() else {}
+        cfg["data_folder"] = str(target)
+        CONFIG_PATH.write_text(json.dumps(cfg, indent=2, ensure_ascii=False) + "\n",
+                               encoding="utf-8")
+    except Exception as e:
+        return jsonify({"error": f"The folder works, but the setting could not be saved: {e}"}), 500
+    return jsonify(_state_payload())
 
 
 @app.get("/api/version")

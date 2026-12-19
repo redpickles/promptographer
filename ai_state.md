@@ -6,13 +6,13 @@ Koh Santepheap logo font. Dual chat panes: left = user input, right = AI-only.
 LLM connectivity via the `llm-connection-manager-python` plugin (Settings modal).
 
 ## Stack & Architecture
-- **Language/Framework:** Python 3 + Flask 3.x; frontend is plain HTML/CSS/JS; sessions persist in SQLite (`data/promptographer.db`, stdlib `sqlite3`)
+- **Language/Framework:** Python 3 + Flask 3.x; frontend is plain HTML/CSS/JS; sessions persist in SQLite (`data/promptographer.db` by default — folder configurable via `data_folder` in config.json; stdlib `sqlite3`)
 - **Core Dependencies:** flask only; plugin is stdlib-only, imported read-only from `plugins/llm-connection-manager-python` via sys.path insert
 - **Entrypoints:** `promptographer.py` (http://127.0.0.1:5731); `launch.bat` (venv + deps + run)
 - **Data Flow:** Browser → `/api/refine` (Generate) / `/api/edit` (Edit) / `/api/versions/next` (+ fresh take) → `complete()` → OpenAI-compatible `/chat/completions` of the plugin's active connection; Settings modal → `/api/connections/*` → plugin public API
 
 ## Status & Constraints
-- **Current Status:** Working v0.2.5.0 — refine/edit/fresh-take cycle verified live (active connection: qwen4 strata); variation slider tested end-to-end (temp 1.4 accepted, version stored).
+- **Current Status:** Working v0.2.5.4 — refine/edit/fresh-take cycle verified live (active connection: qwen4 strata); data-folder setting verified end-to-end (switch + db copy + autosave into new folder).
 - **Known Blockers / Constraints:** None.
 
 ## Decisions & Gotchas
@@ -26,6 +26,7 @@ LLM connectivity via the `llm-connection-manager-python` plugin (Settings modal)
 - Variation slider value is UI-only (resets to 25 on reload); sent per fresh take as `variation`, stored on the version entry for history.
 
 ## Latest Session Delta
+- v0.2.5.4: "Data folder" setting in Settings (gear) — `data_folder` key in config.json drives `_data_dir()` (relative → app dir; default `<app>/data`); `/api/settings/data-folder` validates + mkdirs, copies the existing db to the new folder, persists the key (types preserved); `_db()` mkdirs on every open. Modal title is now plain "Settings". Verified: default folder, empty-path 400, switch + db copy + autosave-into-new-db, restore.
 - v0.2.5.3: rewrite guidance — if the user writes in point form, the rewrite mirrors point form; AI picks how many points suffice.
 - v0.2.5.2: new config.json type "rewrite" (Rewrite) — detects technical vs artistic prompts, fixes spelling/grammar unless intentional, clearer+concise for technical, elegant for artistic.
 - v0.2.5.1: ❮ chevron import switches to Edit mode (`setMode("edit")`) — the imported prompt is now something to instruct; transient hint reworded.

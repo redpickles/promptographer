@@ -57,9 +57,13 @@ Fonts, not bundled).
   with a firmer penalty. Hybrid-reasoning models return just the prompt — no
   leaked thinking, no runaway loops
 - **Session autosave / autoload**: every user or AI change (refine, edit, fresh
-  take, version stepping, prompt-box edits) is saved to `data/promptographer.db`
-  (SQLite); the latest session is restored automatically at startup — prompt
+  take, version stepping, prompt-box edits) is saved to the SQLite database in
+  the data folder (default `data/promptographer.db`; the folder is configurable
+  in Settings); the latest session is restored automatically at startup — prompt
   box, versions and log included
+- **Data folder setting**: Settings has a Data folder field — point the app at
+  any folder for its database; the existing database is copied over when the new
+  folder has none, and the choice persists in `config.json` (`data_folder`)
 - **New** (top-right, beside the gear): wipes the session — prompt box, AI view,
   all versions and the newest DB row clear — and starts fresh and blank
   (asks to confirm first)
@@ -93,7 +97,7 @@ Pass `--no-browser` (or set `PROMPTOGRAMMER_NO_BROWSER=1`) to skip the
 automatic browser tab.
 
 ## First use
-1. Click the gear icon (Settings — LLM Connection).
+1. Click the gear icon (Settings).
 2. Add a connection: name + base URL (e.g. `http://localhost:11434`) + optional API key.
 3. Press **Test connection**, pick a model, close Settings.
 4. Choose a **Type** in the bottom bar (it tells the AI what the prompt is for),
@@ -112,7 +116,7 @@ apps using the same plugin.
 |---|---|
 | `promptographer.py` | Flask app, LLM chat calls, version (single source of truth) |
 | `config.json` | Prompt types for the Generate dropdown — edit labels/guidance freely; the server re-reads it on every request |
-| `data/promptographer.db` | SQLite session store (autosaved; latest session autoloads at startup) — created automatically |
+| `data/promptographer.db` | SQLite session store (autosaved; latest session autoloads at startup) — folder configurable in Settings (`data_folder` in `config.json`), created automatically |
 | `templates/index.html` | Dual-pane chat UI + Settings modal (HTML/CSS/JS) |
 | `static/` | Static assets — drop `favicon.ico` here (served at `/favicon.ico`) |
 | `plugins/llm-connection-manager-python/` | Connection-profile plugin (read-only; imported, never edited) |
