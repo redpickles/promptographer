@@ -29,6 +29,12 @@
       "label": "Story idea",
       "color": "#c97169",
       "guidance": "The final prompt will seed a story. Write wording suited to that purpose: premise and hook, central character(s), setting and world, conflict or stakes, tone and voice, and a possible narrative arc. Make it evocative and open enough for the writer to develop it further. Keep the user's own key words intact wherever natural."
+    },
+    {
+      "id": "rewrite",
+      "label": "Rewrite",
+      "color": "#c969a1",
+      "guidance": "Rewrite the user's prompt without changing what it means. Judge its kind first: technical (vibe coding, instructions) or artistic (a line in a story, a screenplay beat). Correct spelling and grammar unless the slip looks intentional — raw dialogue, for instance, should stay raw. Technical prompts should come out clearer and more concise; artistic ones should be rewritten with more elegance, as a great writer would. Keep the user's own key words intact wherever natural."
     }
   ]
 }
