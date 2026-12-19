@@ -34,7 +34,7 @@
       "id": "rewrite",
       "label": "Rewrite",
       "color": "#c969a1",
-      "guidance": "Rewrite the user's prompt without changing what it means. Judge its kind first: technical (vibe coding, instructions) or artistic (a line in a story, a screenplay beat). Correct spelling and grammar unless the slip looks intentional — raw dialogue, for instance, should stay raw. Technical prompts should come out clearer and more concise; artistic ones should be rewritten with more elegance, as a great writer would. Keep the user's own key words intact wherever natural."
+      "guidance": "Rewrite the user's prompt without changing what it means. Judge its kind first: technical (vibe coding, instructions) or artistic (a line in a story, a screenplay beat). Correct spelling and grammar unless the slip looks intentional — raw dialogue, for instance, should stay raw. Technical prompts should come out clearer and more concise; artistic ones should be rewritten with more elegance, as a great writer would. If the user uses point form, the rewrite should use point form too; the AI has discretion to choose how many points are necessary to get the point across. Keep the user's own key words intact wherever natural."
     }
   ]
 }
