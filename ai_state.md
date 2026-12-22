@@ -26,6 +26,7 @@ LLM connectivity via the `llm-connection-manager-python` plugin (Settings modal)
 - Variation slider value is UI-only (resets to 25 on reload); sent per fresh take as `variation`, stored on the version entry for history.
 
 ## Latest Session Delta
+- Config-only (no version bump): new type "lyrics" (Lyrics, #69c9c2) in config.json — guidance instructs complete lyrics organized in standard sections ([verse]/[chorus]/[bridge], plus [intro]/[outro]/repeats as the music serves).
 - v0.2.5.4: "Data folder" setting in Settings (gear) — `data_folder` key in config.json drives `_data_dir()` (relative → app dir; default `<app>/data`); `/api/settings/data-folder` validates + mkdirs, copies the existing db to the new folder, persists the key (types preserved); `_db()` mkdirs on every open. Modal title is now plain "Settings". Verified: default folder, empty-path 400, switch + db copy + autosave-into-new-db, restore.
 - v0.2.5.3: rewrite guidance — if the user writes in point form, the rewrite mirrors point form; AI picks how many points suffice.
 - v0.2.5.2: new config.json type "rewrite" (Rewrite) — detects technical vs artistic prompts, fixes spelling/grammar unless intentional, clearer+concise for technical, elegant for artistic.
