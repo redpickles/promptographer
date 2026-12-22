@@ -35,6 +35,13 @@
       "label": "Rewrite",
       "color": "#c969a1",
       "guidance": "Rewrite the user's prompt without changing what it means. Judge its kind first: technical (vibe coding, instructions) or artistic (a line in a story, a screenplay beat). Correct spelling and grammar unless the slip looks intentional — raw dialogue, for instance, should stay raw. Technical prompts should come out clearer and more concise; artistic ones should be rewritten with more elegance, as a great writer would. If the user uses point form, the rewrite should use point form too; the AI has discretion to choose how many points are necessary to get the point across. Keep the user's own key words intact wherever natural."
+    },
+    {
+      "id": "lyrics",
+      "label": "Lyrics",
+      "color": "#69c9c2",
+      "guidance": "Write complete song lyrics from the words or ideas given. Include instructions on how to structure the lyrics: Organize them using standard sections: [verse]… [chorus]… [bridge]…, with additional structure like [intro], [outro], or repeated choruses where it serves the music."
     }
-  ]
+  ],
+  "data_folder": "D:\\Cloud\\Google Drive\\data\\Coding\\promptographer"
 }
